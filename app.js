@@ -371,6 +371,7 @@
       offline = false;
       lastFresh = Date.now();
       install(r);
+      setTimeout(() => ftUpload(false), 0); // fotky výkonov, ktoré čakajú v zariadení (výkon už môže byť na serveri)
       const draw = performance.now() - tr,
         tm = r.timing || {};
       logTiming({
@@ -2432,6 +2433,7 @@
     } else if (view !== "overview" && view !== "mailing" && view !== "shipments" && g !== "clients") results();
     if (same) window.scrollTo(0, sy);
     if ($("kldlg") && $("kldlg").open && klCardId) klCard(klCardId); // otvorená karta klienta ukáže čerstvé údaje
+    if (g === "clients") ftFill();
   }
   function detail(row) {
     const d = byRow.get(+row);
@@ -4660,6 +4662,294 @@
       ? crypto.randomUUID()
       : Date.now() + "-" + Math.random().toString(36).slice(2)) + "";
 
+  /* ---------- fotky k výkonu (src/Fotky.js) ----------
+     Fotka sa hneď v zariadení zmenší (dlhšia strana 1600 px, JPEG ~200–400 kB) a čaká pri rozpísanom výkone v IndexedDB
+     „ensafe-fotky“ (localStorage by ju neuniesol). Po uložení výkonu sa nahrá na Google Drive po jednej (fotkaSave);
+     v appke bez signálu počká, kým nie je výkon na serveri (server ho nájde aj podľa čísla zápisu výkonu).
+     Karta ukazuje malé náhľady – dashboard ich neposiela, vyžiadajú sa zvlášť (fotkyNahlady). */
+  const FT_DB = "ensafe-fotky",
+    FT_MAX = 1600,
+    FT_THUMB = 240,
+    FT_STOP = ["offline", "server", "busy", "auth", "version", "config"],
+    ftThumbs = new Map(), // ID fotky → náhľad (data:image/jpeg)
+    ftAsked = new Set();
+  let ftForm = [], // fotky výkonu, ktorý je práve vo formulári (ešte neuložené)
+    ftQueue = [], // fotky uložených výkonov, ktoré ešte nie sú na Drive
+    ftBusy = false,
+    ftTarget = ""; // pre ktorý nedostatok sa vyberá fotka ("" = k celému výkonu)
+  function ftDb() {
+    return new Promise((resolve, reject) => {
+      const rq = indexedDB.open(FT_DB, 1);
+      rq.onupgradeneeded = () => rq.result.createObjectStore("photos", { keyPath: "id" });
+      rq.onsuccess = () => resolve(rq.result);
+      rq.onerror = () => reject(rq.error);
+    });
+  }
+  async function ftTx(mode, run) {
+    const d = await ftDb();
+    try {
+      return await new Promise((resolve, reject) => {
+        const tx = d.transaction("photos", mode),
+          rq = run(tx.objectStore("photos"));
+        tx.oncomplete = () => resolve(rq && rq.result);
+        tx.onerror = tx.onabort = () => reject(tx.error);
+      });
+    } finally {
+      d.close();
+    }
+  }
+  const ftAll = () => ftTx("readonly", (s) => s.getAll()).catch(() => []);
+  const ftPut = (x) => ftTx("readwrite", (s) => s.put(x));
+  const ftDel = (id) => ftTx("readwrite", (s) => s.delete(id)).catch(() => {});
+  // komu patria fotky vo formulári: nový výkon klienta alebo úprava uloženého výkonu
+  const ftOwner = () => (klEditId ? "edit:" + klEditId : "new:" + klFormId);
+  const ftPhotosOf = (visitId) => (data.photos || []).filter((p) => p.visit === visitId);
+  function ftRead(file) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result);
+      r.onerror = () => reject(new Error("Súbor sa nedá prečítať."));
+      r.readAsDataURL(file); // data: (stránka appky nepovoľuje obrázky blob:)
+    });
+  }
+  function ftImage(src) {
+    return new Promise((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = () => reject(new Error("Súbor nie je fotka, ktorú tento prehliadač vie otvoriť."));
+      i.src = src;
+    });
+  }
+  // zmenšenie v zariadení: fotka ~1600 px a náhľad ~240 px, oboje JPEG (otočenie podľa EXIF urobí prehliadač)
+  async function ftShrink(file) {
+    const img = await ftImage(await ftRead(file)),
+      w = img.naturalWidth,
+      h = img.naturalHeight;
+    if (!w || !h) throw new Error("Prázdna fotka.");
+    const draw = (max, q) => {
+      const k = Math.min(1, max / Math.max(w, h)),
+        c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(w * k));
+      c.height = Math.max(1, Math.round(h * k));
+      const g = c.getContext("2d");
+      g.fillStyle = "#fff";
+      g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(img, 0, 0, c.width, c.height);
+      return c.toDataURL("image/jpeg", q);
+    };
+    let big = draw(FT_MAX, 0.82);
+    if (big.length > 1100000) big = draw(FT_MAX, 0.6);
+    if (big.length > 1400000) big = draw(1200, 0.6);
+    let thumb = draw(FT_THUMB, 0.6);
+    if (thumb.length > 55000) thumb = draw(160, 0.5);
+    return { data: big.slice(big.indexOf(",") + 1), thumb };
+  }
+  const ftImg = (src, extra) => '<img src="' + esc(src) + '" alt="Fotka"' + (extra || "") + ">";
+  function ftFormPaint() {
+    const form = $("klform");
+    if (!form) return;
+    form.querySelectorAll(".ftstrip[data-ftfor]").forEach((s) => {
+      const k = s.dataset.ftfor || "";
+      s.innerHTML = ftForm
+        .filter((x) => (x.defect || "") === k)
+        .map(
+          (x) =>
+            '<span class="ftthumb">' +
+            ftImg(x.thumb) +
+            '<button type="button" class="ftdel" data-ftrm="' +
+            esc(x.id) +
+            '" aria-label="Odstrániť fotku" title="Odstrániť fotku">✕</button></span>',
+        )
+        .join("");
+    });
+  }
+  async function ftFormLoad() {
+    const owner = ftOwner();
+    ftForm = [];
+    ftFormPaint();
+    const all = await ftAll();
+    if (owner !== ftOwner()) return;
+    ftForm = all.filter((x) => x.state === "draft" && x.owner === owner).sort((a, b) => a.at - b.at);
+    ftFormPaint();
+  }
+  async function ftAdd(files) {
+    const owner = ftOwner(),
+      defect = ftTarget,
+      client = klFormId;
+    for (const f of files) {
+      try {
+        const s = await ftShrink(f),
+          x = {
+            id: klNewId(),
+            owner,
+            client,
+            defect,
+            name: String(f.name || "fotka.jpg").slice(0, 200),
+            data: s.data,
+            thumb: s.thumb,
+            state: "draft",
+            at: Date.now(),
+          };
+        await ftPut(x);
+        if (owner === ftOwner()) {
+          ftForm.push(x);
+          ftFormPaint();
+        }
+      } catch (e) {
+        toast("Fotku sa nepodarilo pridať: " + ((e && e.message) || e));
+      }
+    }
+  }
+  async function ftDropDraft(owner, defect) {
+    const gone = ftForm.filter((x) => x.owner === owner && (defect === undefined || x.defect === defect));
+    for (const x of gone) await ftDel(x.id);
+    ftForm = ftForm.filter((x) => !gone.includes(x));
+    ftFormPaint();
+  }
+  // po uložení výkonu: fotky z formulára idú na Drive (link = { visit } pri úprave, { visitRid } pri novom výkone)
+  async function ftCommit(owner, link) {
+    const list = (await ftAll()).filter((x) => x.state === "draft" && x.owner === owner);
+    for (const x of list) await ftPut(Object.assign(x, link, { state: "upload" }));
+    ftForm = [];
+    if (list.length) ftUpload(false);
+    return list.length;
+  }
+  // nahratie čakajúcich fotiek po jednej; výkon ešte nie je na serveri = fotka počká na ďalší pokus
+  async function ftUpload(manual) {
+    if (ftBusy || !data || !klCanWrite()) return;
+    ftBusy = true;
+    const before = ftQueue.map((x) => x.id + (x.msg || "")).join();
+    let done = 0,
+      err = "";
+    try {
+      const list = (await ftAll()).filter((x) => x.state === "upload").sort((a, b) => a.at - b.at);
+      for (const x of list) {
+        let r;
+        try {
+          r = await api("fotkaSave", {
+            requestId: x.id,
+            client: x.client,
+            visit: x.visit || "",
+            visitRid: x.visitRid || "",
+            defect: x.defect || "",
+            name: x.name,
+            data: x.data,
+            thumb: x.thumb,
+          });
+        } catch (e) {
+          err = (e && e.message) || String(e);
+          if (e && FT_STOP.includes(e.code)) break;
+          await ftPut(Object.assign(x, { msg: err })).catch(() => {});
+          continue;
+        }
+        if (r && r.ok) {
+          if (r.id) ftThumbs.set(r.id, x.thumb);
+          await ftDel(x.id);
+          done++;
+        } else if (r && r.gone) await ftDel(x.id); // výkon medzitým zmazaný
+      }
+    } finally {
+      ftBusy = false;
+    }
+    ftQueue = (await ftAll()).filter((x) => x.state === "upload");
+    if (done) {
+      toast("Fotky nahraté na Drive: " + done + (ftQueue.length ? " · čaká ešte " + ftQueue.length : "") + ".");
+      refresh(true, "obnova po nahratí fotiek");
+      return;
+    }
+    if (manual)
+      toast(
+        err
+          ? "Nahratie fotiek zlyhalo: " + err
+          : ftQueue.length
+            ? "Výkon ešte nie je na serveri – fotky sa nahrajú po jeho odoslaní."
+            : "Žiadne fotky nečakajú.",
+      );
+    const changed = before !== ftQueue.map((x) => x.id + (x.msg || "")).join();
+    if ((manual || changed) && $("kldlg") && $("kldlg").open && klCardId) klCard(klCardId);
+  }
+  async function ftDropQueue(clientId) {
+    const gone = ftQueue.filter((x) => x.client === clientId);
+    if (!gone.length || !confirm("Zahodiť " + gone.length + " nenahraté fotky? Z tohto zariadenia sa zmažú.")) return;
+    for (const x of gone) await ftDel(x.id);
+    ftQueue = ftQueue.filter((x) => !gone.includes(x));
+    if (klCardId) klCard(klCardId);
+  }
+  function ftQueueHtml(clientId) {
+    const q = ftQueue.filter((x) => x.client === clientId),
+      bad = q.find((x) => x.msg);
+    if (!q.length) return "";
+    return (
+      '<div class="klremind"><strong>Fotky čakajú na nahratie na Drive: ' +
+      q.length +
+      "</strong>" +
+      (bad
+        ? '<p class="error">' + esc(bad.msg) + "</p>"
+        : '<p class="muted">Nahrajú sa samé, keď je výkon uložený na serveri a zariadenie je online.</p>') +
+      '<div class="ftstrip">' +
+      q.map((x) => '<span class="ftthumb">' + ftImg(x.thumb) + "</span>").join("") +
+      '</div><div class="quick"><button class="btn" data-ftup="1">Nahrať teraz</button><button class="btn" data-ftdrop="' +
+      esc(clientId) +
+      '">Zahodiť</button></div></div>'
+    );
+  }
+  // náhľady uložených fotiek (klik = fotka na Drive); vlastník v dashboarde vie fotku zmazať (do koša na Drive)
+  function ftThumbsHtml(list) {
+    if (!list.length) return "";
+    const del = klOwnerDash();
+    return (
+      '<div class="ftstrip">' +
+      list
+        .map(
+          (p) =>
+            '<span class="ftthumb"><a href="https://drive.google.com/file/d/' +
+            encodeURIComponent(p.file) +
+            '/view" target="_blank" rel="noopener" title="Otvoriť fotku na Google Drive"><img data-ft="' +
+            esc(p.id) +
+            '" alt="Fotka"' +
+            (ftThumbs.has(p.id) ? ' src="' + esc(ftThumbs.get(p.id)) + '"' : "") +
+            "></a>" +
+            (del
+              ? '<button type="button" class="ftdel" data-ftzrus="' +
+                p.row +
+                '" aria-label="Zmazať fotku" title="Zmazať fotku (do koša na Drive)">✕</button>'
+              : "") +
+            "</span>",
+        )
+        .join("") +
+      "</div>"
+    );
+  }
+  // doplní náhľady, ktoré ešte nie sú v pamäti (jedno volanie servera na všetky zobrazené)
+  async function ftFill() {
+    const imgs = [...document.querySelectorAll("img[data-ft]:not([src])")],
+      set = () =>
+        document.querySelectorAll("img[data-ft]:not([src])").forEach((i) => {
+          const t = ftThumbs.get(i.dataset.ft);
+          if (t) i.src = t;
+        });
+    set();
+    const ids = [...new Set(imgs.map((i) => i.dataset.ft))]
+      .filter((id) => !ftThumbs.has(id) && !ftAsked.has(id))
+      .slice(0, 200);
+    if (!ids.length || window.PREVIEW_DATA) return;
+    ids.forEach((id) => ftAsked.add(id));
+    try {
+      const r = await api("fotkyNahlady", { ids });
+      Object.entries(r || {}).forEach(([k, v]) => ftThumbs.set(k, v));
+    } catch (e) {
+      ids.forEach((id) => ftAsked.delete(id)); // bez signálu: skúsi sa pri ďalšom zobrazení
+      return;
+    }
+    set();
+  }
+  async function ftZrus(row, btn) {
+    const p = (data.photos || []).find((x) => x.row === +row);
+    if (!p || !confirm("Zmazať túto fotku? Pôjde do koša na Google Drive.")) return;
+    klWrite("fotkaZrus", { row: p.row, id: p.id, version: p.version }, "Fotka je v koši na Drive.", btn);
+  }
+  window.addEventListener("online", () => ftUpload(false));
+
   /* ---------- záložky ---------- */
   function klView() {
     if (view === "kldefects") return klDefectsView();
@@ -4809,7 +5099,9 @@
       '</p><small class="muted">zistené ' +
       esc(format(x.date)) +
       (x.fixed ? " · odstránené " + esc(format(x.fixedOn)) : "") +
-      "</small></div>" +
+      "</small>" +
+      (x.id ? ftThumbsHtml((data.photos || []).filter((p) => p.defect === x.id && p.visit === x.visit)) : "") +
+      "</div>" +
       (klCanWrite()
         ? '<div class="quick"><button class="btn" data-kldefedit="' +
           x.row +
@@ -4900,6 +5192,8 @@
   }
   function klVisitHtml(v, withName) {
     const d = klVisitDefects(v),
+      photos = ftPhotosOf(v.id),
+      defIds = new Set(d.map((x) => x.id).filter(Boolean)),
       can = klCanWrite(),
       mark = (field, label) =>
         can
@@ -4939,6 +5233,7 @@
         : "") +
       "</p>" +
       (v.note ? '<p class="notes">' + esc(v.note) + "</p>" : "") +
+      ftThumbsHtml(photos.filter((p) => !p.defect || !defIds.has(p.defect))) +
       (d.length
         ? '<ul class="kllist">' +
           d
@@ -4959,6 +5254,7 @@
                       : "") +
                     "</span>"
                   : "") +
+                (x.id ? ftThumbsHtml(photos.filter((p) => p.defect === x.id)) : "") +
                 "</li>",
             )
             .join("") +
@@ -4968,6 +5264,21 @@
       (can ? '<button class="btn" data-kledit="' + v.row + '">Upraviť</button>' : "") +
       mark("ecosun", "V EcoSune") +
       mark("eboz", "V EBOZ") +
+      (klOwnerDash()
+        ? '<button class="btn' +
+          (v.flowii ? " klon" : "") +
+          '" data-klflowii="' +
+          v.row +
+          '" title="' +
+          (v.flowii
+            ? "Prenesené do Flowii " + esc(format(v.flowii)) + (v.flowiiTask ? " – " + esc(v.flowiiTask) : "")
+            : "Zapísať čas výkonu a cesty do úlohy vo Flowii") +
+          '">' +
+          (v.flowii ? "✓ Vo Flowii" : "Do Flowii") +
+          "</button>"
+        : v.flowii
+          ? pill("✓ Vo Flowii", "success")
+          : "") +
       '<button class="btn" data-klcopy="' +
       v.row +
       '">Kopírovať text</button>' +
@@ -6231,6 +6542,7 @@
           (draft ? "Pokračovať v rozpísanom výkone" : "Začať výkon") +
           "</button></div>"
         : "") +
+      ftQueueHtml(id) +
       klPlanBox(c) +
       klPlacesBox(c) +
       klDutiesBox(c) +
@@ -6277,6 +6589,7 @@
         : '<p class="muted">Zatiaľ žiadny výkon.</p>') +
       "</div>";
     if (!dlg.open) dlg.showModal();
+    ftFill();
   }
 
   /* ---------- formulár výkonu ---------- */
@@ -6295,6 +6608,10 @@
     "</div>" +
     '<h3 class="klh">Nedostatky</h3><div id="kloldefs"></div><div id="kldefs"></div>' +
     '<button type="button" class="btn" data-kladd="1">+ Pridať nedostatok</button>' +
+    '<h3 class="klh">Fotky k výkonu</h3><div class="ftstrip" data-ftfor=""></div>' +
+    '<button type="button" class="btn" data-ftadd="">📷 Pridať fotku</button>' +
+    '<input type="file" id="ftinput" accept="image/*" multiple hidden>' +
+    '<p class="muted" style="margin:6px 0 0;font-size:13px">Fotky sa zmenšia v zariadení a na Google Drive sa nahrajú po uložení výkonu.</p>' +
     '<label class="field" style="margin-top:16px">Poznámka k výkonu<textarea name="note" maxlength="5000" rows="3"></textarea></label>' +
     '<datalist id="klrooms"></datalist>' +
     '<p class="muted" id="kldraftnote">Rozpísaný výkon sa priebežne ukladá v tomto zariadení – nestratí sa ani po zatvorení okna. <button type="button" class="link" data-klreset="1">Začať odznova</button></p>' +
@@ -6307,13 +6624,21 @@
     return pad2(Math.floor(m / 60) % 24) + ":" + pad2(m % 60);
   };
   function klDefRow(x) {
+    // stále ID nedostatku vzniká v zariadení – viažu sa naň fotky (aj keď výkon čaká vo fronte appky)
+    const did = (x && x.id) || "N-" + klNewId();
     return (
-      '<div class="kldef"><input class="klroom" list="klrooms" maxlength="200" placeholder="Miestnosť (napr. Kotolňa, 1. poschodie)" value="' +
+      '<div class="kldef" data-did="' +
+      esc(did) +
+      '"><input class="klroom" list="klrooms" maxlength="200" placeholder="Miestnosť (napr. Kotolňa, 1. poschodie)" value="' +
       esc((x && x.room) || "") +
       '"><button type="button" class="btn" data-kldel="1" aria-label="Odstrániť nedostatok" title="Odstrániť nedostatok">✕</button>' +
       '<textarea class="kltext" maxlength="3000" rows="2" placeholder="Popis nedostatku">' +
       esc((x && x.text) || "") +
-      "</textarea></div>"
+      '</textarea><div class="ftstrip" data-ftfor="' +
+      esc(did) +
+      '"></div><button type="button" class="btn ftbtn" data-ftadd="' +
+      esc(did) +
+      '" title="Pridať fotku k nedostatku">📷 Fotka</button></div>'
     );
   }
   function klFormValue() {
@@ -6334,6 +6659,7 @@
       travelMin: e.travelMin.value,
       note: e.note.value,
       defects: [...$("kldefs").querySelectorAll(".kldef")].map((r) => ({
+        id: r.dataset.did,
         room: r.querySelector(".klroom").value,
         text: r.querySelector(".kltext").value,
       })),
@@ -6376,6 +6702,7 @@
     $("klform").dataset.rid = v.requestId || klNewId();
     klRooms();
     klDuration();
+    ftFormLoad();
   }
   function klFresh(c) {
     const last = klVisitsOf(c.id)[0],
@@ -6484,7 +6811,8 @@
     const rec = klEditVisit(),
       v = rec && (data.visits || []).find((x) => x.id === rec.id);
     if (!v || klSaving) return;
-    const n = klVisitDefects(v).length;
+    const n = klVisitDefects(v).length,
+      nf = ftPhotosOf(v.id).length;
     if (
       !confirm(
         "Zmazať výkon " +
@@ -6492,6 +6820,7 @@
           (v.from ? " " + v.from + (v.to ? "–" + v.to : "") : "") +
           (n ? " aj s nedostatkami (" + n + ")" : "") +
           "? Z dashboardu zmizne; v tabuľke ostane so stavom Zrušený." +
+          (nf ? "\n\nFotky výkonu (" + nf + ") pôjdu do koša na Google Drive." : "") +
           (v.ecosun || v.eboz
             ? "\n\nPozor: výkon je už prenesený do " +
               [v.ecosun ? "EcoSunu" : "", v.eboz ? "EBOZ" : ""].filter(Boolean).join(" a ") +
@@ -6524,6 +6853,8 @@
     if (!v.types.length) return err("Vyber typ výkonu.");
     if (!v.date) return err("Doplň dátum výkonu.");
     if (v.date > data.today) return err("Dátum výkonu nemôže byť v budúcnosti.");
+    if (v.defects.some((x) => !x.text.trim() && ftForm.some((f) => f.defect === x.id)))
+      return err("Nedostatok s fotkou nemá popis.");
     v.defects = v.defects.filter((x) => x.room.trim() || x.text.trim());
     if (v.defects.some((x) => !x.text.trim())) return err("Pri nedostatku chýba popis.");
     if (v.from && v.to && v.to <= v.from) return err("Koniec výkonu musí byť po začiatku.");
@@ -6532,16 +6863,24 @@
     $("klerror").hidden = true;
     $("klsave").disabled = true;
     $("klsave").textContent = "Ukladám…";
-    const editing = !!klEditId;
+    const editing = !!klEditId,
+      owner = ftOwner(),
+      editVisit = klEditId;
     try {
       const r = await timedSave("vykonSave", v);
       if (!editing) klDraftSet(klFormId, null);
+      // fotky z formulára idú na Drive: k upravovanému výkonu podľa ID, k novému podľa čísla zápisu (aj z fronty appky)
+      const nf = await ftCommit(
+        owner,
+        editing ? { visit: editVisit, visitRid: "" } : { visit: "", visitRid: v.requestId },
+      );
       klEditId = "";
       $("klvykon").close();
       if (!(r && r.queued))
         toast(
-          (editing ? (r && r.unchanged ? "Výkon bez zmeny" : "Výkon upravený") : "Výkon uložený") +
+          (editing ? (r && r.unchanged && !nf ? "Výkon bez zmeny" : "Výkon upravený") : "Výkon uložený") +
             (v.defects.length ? " · " + (editing ? "nové " : "") + "nedostatky: " + v.defects.length : "") +
+            (nf ? " · fotky: " + nf + " (nahrávajú sa na Drive)" : "") +
             (r && r.duplicate ? " (už bol uložený skôr)" : "") +
             ".",
         );
@@ -6714,12 +7053,150 @@
     }
   }
 
+  /* ---------- prenos výkonu do Flowii (len vlastník v dashboarde; src/FlowiiVykon.js) ---------- */
+  // náhľad: intervaly (cesta tam, výkon, cesta späť) a otvorené úlohy „Výkon …“ klienta; zápis až tlačidlom
+  let klFlv = null;
+  async function klFlowiiVisit(row, btn) {
+    const v = (data.visits || []).find((x) => x.row === +row);
+    if (!v || !klOwnerDash()) return;
+    if (refreshing) return toast("Ešte obnovujem údaje po uložení, skús to o chvíľu.");
+    btn.disabled = true;
+    toast("Načítavam úlohy klienta z Flowii…");
+    try {
+      klFlv = await api("flowiiVykonNahlad", { row: v.row, id: v.id, version: v.version });
+      klFlowiiVisitShow();
+    } catch (e) {
+      toast("Flowii: " + ((e && e.message) || e));
+    } finally {
+      btn.disabled = false;
+    }
+  }
+  function klFlowiiVisitShow() {
+    const p = klFlv,
+      hm = (iso) => iso.slice(11, 16),
+      dlg = klDialog(
+        "klflv",
+        '<div class="panelhead"><h2>Výkon do Flowii</h2><button class="btn" data-close="klflv">Zavrieť</button></div><div class="dialogbody" id="klflvbody"></div>',
+      );
+    $("klflvbody").innerHTML =
+      "<p><strong>" +
+      esc(p.visit.name) +
+      "</strong>" +
+      (p.visit.place ? " – " + esc(p.visit.place) : "") +
+      " · " +
+      esc(format(p.visit.date)) +
+      "</p>" +
+      (p.sent
+        ? '<p class="error">Tento výkon už bol prenesený ' +
+          esc(format(p.sent.date)) +
+          (p.sent.task ? " do úlohy " + esc(p.sent.task) : "") +
+          ". Interval, ktorý úloha už má, sa znova nepridá.</p>"
+        : "") +
+      '<p class="muted">Do záložky „Skut. trvanie“ sa zapíšu intervaly:</p><ul class="kllist">' +
+      p.intervals
+        .map(
+          (x) =>
+            "<li><b>" +
+            esc(x.label) +
+            ":</b> " +
+            esc(hm(x.from) + "–" + hm(x.to)) +
+            (x.from.slice(0, 10) !== p.visit.date ? " (" + esc(format(x.from.slice(0, 10))) + ")" : "") +
+            "</li>",
+        )
+        .join("") +
+      "</ul>" +
+      (p.intervals.length === 1
+        ? '<p class="muted">Výkon nemá čas cesty – zapíše sa len výkon. Cestu doplníš cez „Upraviť“.</p>'
+        : "") +
+      (p.tasks.length
+        ? '<p class="muted">Úloha vo Flowii:</p><div class="list kllistbox">' +
+          p.tasks
+            .map(
+              (t, i) =>
+                '<label class="item klimp"><input type="radio" name="klflvtask" value="' +
+                esc(t.id) +
+                '"' +
+                (i ? "" : " checked") +
+                "><div><strong>" +
+                esc(t.caption) +
+                "</strong>" +
+                (t.closed ? " " + pill("uzavretá – prenesený výkon") : "") +
+                "<p>" +
+                esc(["termín " + format(t.deadline), t.no ? "č. " + t.no : ""].filter(Boolean).join(" · ")) +
+                "</p>" +
+                (t.existing.length
+                  ? '<p class="muted">Už má intervaly: ' +
+                    esc(
+                      t.existing.map((x) => format(x.from.slice(0, 10)) + " " + hm(x.from) + "–" + hm(x.to)).join(", "),
+                    ) +
+                    "</p>"
+                  : "") +
+                "</div></label>",
+            )
+            .join("") +
+          "</div>" +
+          (p.more ? '<p class="muted">Ďalšie otvorené úlohy (neskoršie): ' + p.more + "</p>" : "") +
+          '<label class="checkbox"><input type="checkbox" id="klflvclose" checked> Uzavrieť úlohu (stav OK)</label>' +
+          '<label class="checkbox"><input type="checkbox" id="klflvmsg" checked> Pridať k úlohe správu (záložka „Správy“)' +
+          (p.messageTo
+            ? " – k úlohe č. " +
+              esc((p.tasks.find((t) => t.id === p.messageTo) || {}).no || p.messageTo) +
+              " už odišla, znova sa nepošle"
+            : "") +
+          '</label><pre class="klflvmsg">' +
+          esc(p.message) +
+          "</pre>"
+        : empty("Klient nemá vo Flowii otvorenú úlohu „Výkon …“. Založ ju vo Flowii a skús to znova.")) +
+      '<p id="klflverror" class="error" hidden role="alert"></p><div class="formfoot"><button class="btn" data-close="klflv">Zrušiť</button><button class="btn primary" id="klflvsave"' +
+      (p.tasks.length ? "" : " disabled") +
+      ">Zapísať do Flowii</button></div>";
+    if (!dlg.open) dlg.showModal();
+  }
+  async function klFlowiiVisitSave(btn) {
+    const sel = $("klflvbody").querySelector('input[name="klflvtask"]:checked');
+    if (!sel || !klFlv) return;
+    btn.disabled = true;
+    btn.textContent = "Zapisujem…";
+    try {
+      const r = await api("flowiiVykonZapis", {
+        key: klFlv.key,
+        task: sel.value,
+        close: $("klflvclose").checked,
+        message: $("klflvmsg").checked,
+      });
+      klFlv = null;
+      $("klflv").close();
+      toast(
+        "Flowii: zapísané intervaly " +
+          r.added +
+          (r.skipped ? " (" + r.skipped + " už v úlohe boli)" : "") +
+          (r.closed ? ", úloha uzavretá" : "") +
+          (r.message === "sent" ? ", správa pridaná" : "") +
+          (r.next ? ". Ďalší výkon " + format(r.next.date) : "") +
+          "." +
+          (r.message === "error"
+            ? " Správu sa nepodarilo pridať (" + r.messageError + ") – skús „Do Flowii“ znova."
+            : ""),
+      );
+      refresh(true, "obnova po prenose do Flowii");
+    } catch (e) {
+      // náhľad sa na serveri použije len raz – po chybe treba otvoriť prenos znova
+      klFlv = null;
+      $("klflverror").textContent =
+        "Zápis zlyhal: " + ((e && e.message) || e) + " Zavri okno a otvor „Do Flowii“ znova.";
+      $("klflverror").hidden = false;
+      btn.textContent = "Zapísať do Flowii";
+    }
+  }
+
   /* ---------- udalosti ---------- */
   document.addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b || !data) return;
     const ds = b.dataset;
     if (ds.klcard) klCard(ds.klcard);
+    if (ds.klflowii) klFlowiiVisit(ds.klflowii, b);
+    if (b.id === "klflvsave") klFlowiiVisitSave(b);
     if (ds.klstart) afterRefresh(() => klStart(ds.klstart));
     if (b.id === "klflowii") klFlowiiLoad();
     if (b.id === "klimportsave") klFlowiiSave(b);
@@ -6735,17 +7212,42 @@
       klKeep();
     }
     if (ds.kldel) {
-      const r = b.closest(".kldef");
-      if (r && (!r.querySelector(".kltext").value.trim() || confirm("Odstrániť tento nedostatok z formulára?"))) {
+      const r = b.closest(".kldef"),
+        nf = r ? ftForm.filter((x) => x.defect === r.dataset.did).length : 0;
+      if (
+        r &&
+        ((!r.querySelector(".kltext").value.trim() && !nf) ||
+          confirm("Odstrániť tento nedostatok z formulára?" + (nf ? " Zmažú sa aj jeho fotky (" + nf + ")." : "")))
+      ) {
+        if (nf) ftDropDraft(ftOwner(), r.dataset.did);
         r.remove();
         klRooms();
         klKeep();
       }
     }
-    if (ds.klreset && confirm("Zahodiť rozpísaný výkon a začať odznova?")) {
-      klDraftSet(klFormId, null);
-      const c = klById(klFormId);
-      if (c) klFill(klFresh(c));
+    if (ds.ftadd !== undefined && $("ftinput")) {
+      ftTarget = ds.ftadd;
+      $("ftinput").value = "";
+      $("ftinput").click();
+    }
+    if (ds.ftrm) {
+      ftDel(ds.ftrm);
+      ftForm = ftForm.filter((x) => x.id !== ds.ftrm);
+      ftFormPaint();
+    }
+    if (ds.ftup) ftUpload(true);
+    if (ds.ftdrop) ftDropQueue(ds.ftdrop);
+    if (ds.ftzrus) ftZrus(ds.ftzrus, b);
+    if (
+      ds.klreset &&
+      confirm("Zahodiť rozpísaný výkon a začať odznova?" + (ftForm.length ? " Zmažú sa aj jeho fotky." : ""))
+    ) {
+      const id = klFormId;
+      klDraftSet(id, null);
+      ftDropDraft(ftOwner()).then(() => {
+        const c = klById(id);
+        if (c && klFormId === id) klFill(klFresh(c));
+      });
     }
     if (ds.klmark) {
       const v = (data.visits || []).find((x) => x.row === +ds.klmark);
@@ -6845,6 +7347,10 @@
     }
   });
   document.addEventListener("change", (e) => {
+    if (e.target.id === "ftinput") {
+      if (e.target.files && e.target.files.length) ftAdd([...e.target.files]);
+      return;
+    }
     if (e.target.closest && e.target.closest("#kldutydoneform") && e.target.name === "date") klDoneDateChanged();
     if (e.target.id === "kltrainall")
       $("kltrainstaff")

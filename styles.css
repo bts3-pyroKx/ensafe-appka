@@ -1332,9 +1332,77 @@
     grid-column: 1/-1;
     resize: vertical;
   }
+  /* fotky k výkonu a k nedostatku (src/Fotky.js) */
+  .kldef .ftstrip {
+    grid-column: 1;
+  }
+  .kldef .ftbtn {
+    grid-column: 2;
+    align-self: start;
+    white-space: nowrap;
+  }
+  .ftstrip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 6px 0;
+  }
+  .ftstrip:empty {
+    margin: 0;
+  }
+  .ftthumb {
+    position: relative;
+    display: inline-block;
+    width: 64px;
+    height: 64px;
+    border-radius: 6px;
+    overflow: hidden;
+    background: var(--line);
+    flex: none;
+  }
+  .ftthumb a,
+  .ftthumb img {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .ftthumb img {
+    object-fit: cover;
+  }
+  .ftthumb img:not([src]) {
+    visibility: hidden;
+  }
+  .ftdel {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    font-size: 12px;
+    line-height: 22px;
+    cursor: pointer;
+  }
+  .kllist li .ftstrip {
+    margin: 4px 0 2px;
+  }
   .klimp {
     cursor: pointer;
     justify-content: flex-start;
+  }
+  /* náhľad správy k úlohe vo Flowii (prenos výkonu) */
+  .klflvmsg {
+    margin: 6px 0 0;
+    padding: 10px 12px;
+    background: var(--surface);
+    border-radius: 8px;
+    font: inherit;
+    font-size: 14px;
+    white-space: pre-wrap;
   }
   .klimp input {
     width: 20px;
