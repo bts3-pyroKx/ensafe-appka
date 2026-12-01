@@ -315,60 +315,182 @@
     gap: 24px;
     margin-bottom: 24px;
   }
-  /* Prehľad: agenda dňa a súhrn klientov BOZP a OPP */
+  /* Prehľad: prepínač EnSafe | BOZP a OPP, 3 čísla, zoznam Na rade a upozornenia */
+  .tabs.ovswitch {
+    display: inline-flex;
+    gap: 0;
+    padding: 3px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--surface);
+  }
+  .ovswitch .tab {
+    margin: 0;
+    padding: 8px 20px;
+    border: 0;
+    border-radius: 999px;
+  }
+  .ovswitch .tab.active {
+    background: var(--blue);
+    color: #fff;
+    box-shadow: 0 2px 6px rgba(11, 101, 179, 0.3);
+  }
+  /* Čísla EnSafe v Prehľade: prvá dlaždica modrá plocha, ostatné biele s modrým číslom a pruhom podielu,
+     objednávky oranžovočervené (akcent podľa dizajn manuálu – modrá plochy, oranžovočervená len akcent) */
+  .ovmetrics .metric {
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-top: 3px solid var(--blue);
+  }
+  .ovmetrics .metric strong {
+    color: var(--blue);
+  }
+  .ovmetrics .metric.hero {
+    background: linear-gradient(135deg, var(--blue), var(--blue-dark));
+    border-color: var(--blue-dark);
+  }
+  .ovmetrics .metric.hero strong,
+  .ovmetrics .metric.hero span {
+    color: #fff;
+  }
+  .ovmetrics .metric.accent {
+    border-top-color: var(--accent);
+  }
+  .ovmetrics .metric.accent strong {
+    color: var(--accent);
+  }
+  .mbar {
+    height: 6px;
+    margin-top: 10px;
+    border-radius: 3px;
+    background: var(--tone);
+    overflow: hidden;
+  }
+  .mbar i {
+    display: block;
+    height: 100%;
+    border-radius: 3px;
+    background: var(--blue);
+  }
+  .metric small {
+    display: block;
+    margin-top: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--blue);
+  }
+  /* 3 čísla v rámčeku Na rade – menšie a bez výplne, aby sa nepliedli so štatistikou EnSafe nad ním */
+  .ovnums {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-bottom: 1px solid var(--line);
+  }
+  .ovnum {
+    padding: 12px 24px;
+  }
+  .ovnum + .ovnum {
+    border-left: 1px solid var(--line);
+  }
+  .ovnum strong {
+    display: block;
+    color: var(--navy);
+    font-size: 22px;
+    font-weight: 800;
+    line-height: 1.1;
+  }
+  .ovnum span {
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .ovnum.late {
+    background: var(--accent-tint);
+  }
+  @media (max-width: 720px) {
+    .ovnum {
+      padding: 10px 12px;
+    }
+  }
+  .ovnum.late strong {
+    color: var(--accent);
+  }
+  .ovnum.today {
+    background: var(--tone);
+  }
+  .ovnum.today strong,
+  .ovnum.week strong {
+    color: var(--blue);
+  }
+  /* nadpisy skupín Na rade ako farebné štítky */
+  .agday.late {
+    background: var(--accent-tint);
+    color: var(--accent);
+  }
+  .agday.today {
+    background: var(--tone);
+    color: var(--blue);
+  }
   .agday {
-    padding: 14px 0 2px;
+    display: inline-block;
+    margin: 14px 0 4px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--surface);
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.06em;
     text-transform: uppercase;
     color: var(--muted);
   }
-  /* Prehľad: nadpisy oddielov EnSafe a Klienti BOZP a OPP */
-  .ovsec {
-    margin: 32px 0 16px;
-    padding-bottom: 8px;
-    border-bottom: 2px solid var(--navy);
-    font-size: 13px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--navy);
-  }
-  .panel.agenda {
-    margin-bottom: 8px;
-  }
-  .agcols {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0 32px;
-  }
-  @media (max-width: 720px) {
-    .agcols {
-      grid-template-columns: 1fr;
-    }
-  }
-  .agmore {
-    padding: 0 24px 12px;
-  }
-  .agtag {
-    display: inline-block;
-    margin-right: 6px;
-    padding: 0 6px;
-    border-radius: 4px;
-    font-size: 11px;
-    font-weight: 700;
-    background: var(--ok-tint);
-    color: var(--ok);
-  }
-  .agtag.kl {
-    background: var(--tone);
-    color: var(--blue);
+  .agline {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
   }
   .agempty {
     margin: 0;
     padding: 6px 0 12px;
     font-size: 14px;
+  }
+  .ovmore {
+    margin: 0;
+    padding: 4px 24px 12px;
+    font-size: 14px;
+  }
+  .ovmore .btn {
+    margin-left: 4px;
+  }
+  .ovnotes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 14px 24px 16px;
+    border-top: 1px solid var(--line);
+    font-size: 14px;
+  }
+  /* upozornenia ako štítky: modrý tón, bodka pred textom */
+  .ovnotes .link {
+    padding: 6px 12px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--tone);
+    color: var(--blue);
+    font: inherit;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+  }
+  .ovnotes .link:hover {
+    background: #d6e6f4;
+  }
+  .ovnotes .link::before {
+    content: "";
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 8px;
+    border-radius: 50%;
+    background: var(--blue);
+    vertical-align: 1px;
   }
   .list .item.ag-demo {
     border-left: 3px solid var(--ok);
@@ -379,8 +501,272 @@
     padding-left: 14px;
   }
   .list .item.ag-task {
-    border-left: 3px solid var(--line);
+    border-left: 4px solid var(--blue);
     padding-left: 14px;
+  }
+  .list .item.ag-late {
+    background: linear-gradient(90deg, var(--accent-tint), transparent 40%);
+  }
+  .list .item.ag-demo,
+  .list .item.ag-kl,
+  .list .item.ag-task {
+    border-left-width: 4px;
+    padding-right: 8px;
+    border-radius: 4px 0 0 4px;
+    transition: background 0.15s;
+  }
+  .list .item.ag-demo:hover,
+  .list .item.ag-kl:hover,
+  .list .item.ag-task:hover {
+    background-color: var(--surface);
+  }
+  .agside {
+    margin-top: 4px;
+  }
+  .pill.ok {
+    background: var(--ok-tint);
+    color: var(--ok);
+  }
+  .pill.wait {
+    background: #fff6db;
+    color: #7a5b00;
+  }
+  /* Prehľad pod Na rade: Týždeň (7 dní s bodkami), Najbližšie ukážky/výkony a Zásielky vedľa seba */
+  .ovweek {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 8px;
+    padding: 16px 24px;
+  }
+  .ovday {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    min-width: 0;
+    padding: 6px 10px;
+    border: 1px solid var(--line);
+    border-top: 3px solid var(--blue);
+    border-radius: var(--radius);
+    background: var(--bg);
+    color: var(--ink);
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .ovday:hover {
+    background: var(--tone);
+  }
+  .ovday span {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .ovday strong {
+    font-size: 18px;
+    font-weight: 800;
+    line-height: 1.2;
+    color: var(--blue);
+  }
+  .ovday.today {
+    background: var(--blue);
+    border-color: var(--blue-dark);
+  }
+  .ovday.today span,
+  .ovday.today strong {
+    color: #fff;
+  }
+  .ovday.we {
+    background: var(--surface);
+    border-top-color: var(--line);
+  }
+  .ovday.free strong {
+    color: var(--line);
+  }
+  .ovdots {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 3px;
+    min-height: 8px;
+  }
+  .ovdots em {
+    font-size: 11px;
+    font-style: normal;
+    font-weight: 700;
+    color: var(--muted);
+  }
+  .ovday.today .ovdots em {
+    color: #fff;
+  }
+  .ovdot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--blue);
+  }
+  .ovdot.k-demo {
+    background: var(--ok);
+  }
+  .ovdot.k-task {
+    background: #6fa3d6;
+  }
+  .ovday.today .ovdot {
+    box-shadow: 0 0 0 1.5px #fff;
+  }
+  .ovlegend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    padding: 0 24px 14px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .ovlegend .ovdot {
+    margin-right: 6px;
+  }
+  .panel.ovp,
+  .ovpair {
+    margin-bottom: 20px;
+  }
+  .ovpair .panel.ovp {
+    margin-bottom: 0;
+  }
+  /* deň v Týždni: počet a bodky v jednom riadku; vybraný deň má rámik, pod pásom jeho zoznam */
+  .ovdayrow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .ovday.sel {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  .ovdaylist {
+    padding: 0 24px 8px;
+    border-top: 1px solid var(--line);
+  }
+  .ovdaylist .list {
+    padding: 0;
+  }
+  .ovhint {
+    margin-left: auto;
+    font-style: italic;
+  }
+  /* Najbližšie: jeden riadok – deň a čas, názov s obcou, bodka potvrdenia */
+  .ovline {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    padding: 9px 0 9px 12px;
+    border-left: 4px solid var(--blue);
+    border-bottom: 1px solid var(--line);
+  }
+  .ovline:last-child {
+    border-bottom: 0;
+  }
+  .ovline.k-demo {
+    border-left-color: var(--ok);
+  }
+  .ovline .ovwhen {
+    flex: 0 0 auto;
+    min-width: 108px;
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .ovlname {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .ovlname .name {
+    display: inline;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+  }
+  .ovlname .name:hover {
+    color: var(--blue);
+  }
+  .ovlname small {
+    margin-left: 8px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .ovline .ovdot {
+    flex: 0 0 auto;
+    align-self: center;
+    margin-right: 4px;
+  }
+  .ovdot.ok {
+    background: var(--ok);
+  }
+  .ovdot.wait {
+    background: #e0a800;
+  }
+  .ovpair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+  }
+  .ovwhen {
+    color: var(--blue);
+    white-space: nowrap;
+  }
+  .list .item.ag-ship {
+    border-left: 4px solid var(--accent);
+    padding-left: 14px;
+    padding-right: 8px;
+  }
+  .ovshipno {
+    font-weight: 700;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  @media (max-width: 1100px) {
+    .ovpair {
+      grid-template-columns: 1fr;
+      gap: 20px;
+    }
+  }
+  @media (max-width: 720px) {
+    .ovweek {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      padding: 12px 16px;
+    }
+    .ovday {
+      padding: 6px 8px;
+    }
+    .ovline {
+      flex-wrap: wrap;
+      gap: 2px 10px;
+    }
+    .ovlname small {
+      display: block;
+      margin-left: 0;
+    }
+    .ovhint {
+      margin-left: 0;
+    }
+  }
+  /* Kontakty: zbalené Grafy EnSafe; .ovnote = poznámka pod číslami EnSafe v Prehľade */
+  details.more.ovstats {
+    margin-bottom: 24px;
+    padding-bottom: 0;
+  }
+  details.more.ovstats[open] {
+    padding-bottom: 16px;
+  }
+  .ovnote {
+    margin: 0 0 24px;
+    font-size: 13px;
   }
   .klsum {
     display: flex;

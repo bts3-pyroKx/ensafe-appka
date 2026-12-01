@@ -607,8 +607,27 @@
       "</details>";
     return h;
   }
-  function metric(n, label) {
-    return '<div class="metric"><strong>' + n + "</strong><span>" + label + "</span></div>";
+  // o.cls = trieda dlaždice (hero, accent), o.of = celok → pruh s percentom (napr. oslovené zo všetkých zariadení)
+  function metric(n, label, o) {
+    o = o || {};
+    const pct = o.of ? Math.round((n / o.of) * 100) : -1;
+    return (
+      '<div class="metric' +
+      (o.cls ? " " + o.cls : "") +
+      '"><strong>' +
+      n +
+      "</strong><span>" +
+      label +
+      "</span>" +
+      (pct < 0
+        ? ""
+        : '<div class="mbar"><i style="width:' +
+          Math.min(pct, 100) +
+          '%"></i></div><small>' +
+          pct +
+          " % zo zariadení</small>") +
+      "</div>"
+    );
   }
   const CAT_COLORS = {
     "Po termíne": ["#fcede8", "#da3c11"],
@@ -692,169 +711,427 @@
       "</div>"
     );
   }
-  // Agenda dňa: ukážky, plánované výkony BOZP a OPP, termíny úloh Flowii a moje úlohy s termínom v daný deň.
-  function agendaItems(iso) {
-    const out = [],
-      clients = (data.clients || []).filter((c) => !c.hidden);
-    data.devices
-      .filter((d) => d.appointment && d.appointment.slice(0, 10) === iso)
-      .forEach((d) =>
-        out.push({
-          t: calTime(d.appointment),
-          k: "demo",
-          btn: '<button class="name" data-detail="' + d.row + '">' + esc(d.name) + "</button>",
-          p:
-            '<span class="agtag">EnSafe</span>' +
-            "Ukážka · " +
-            esc(d.city) +
-            " · " +
-            (d.confirmed ? "potvrdená" : "na potvrdenie"),
-        }),
-      );
-    clients.forEach((c) => {
-      const plan = c.plan && c.plan.slice(0, 10) === iso;
-      if (plan || (c.next === iso && klNext(c).group !== "done"))
-        out.push({
-          t: plan ? calTime(c.plan) : "",
-          k: "kl",
-          btn: '<button class="name" data-klcard="' + esc(c.id) + '">' + esc(c.name) + "</button>",
-          p:
-            '<span class="agtag kl">BOZP a OPP</span>' +
-            (plan ? "Výkon" : "Úloha vo Flowii: ďalší výkon") +
-            (c.city ? " · " + esc(c.city) : ""),
-        });
-    });
-    tasks()
-      .filter((d) => d.deadline === iso && !(d.appointment && d.appointment.slice(0, 10) === iso))
-      .forEach((d) =>
-        out.push({
-          t: "",
-          k: "task",
-          btn: '<button class="name" data-detail="' + d.row + '">' + esc(d.name) + "</button>",
-          p: '<span class="agtag">EnSafe</span>' + "Úloha: " + esc(d.taskText || d.action || "bez textu"),
-        }),
-      );
-    return out.sort((a, b) => (a.t || "99").localeCompare(b.t || "99"));
-  }
-  function agendaHtml() {
-    const tomorrow = klAddDays(data.today, 1),
-      late = tasks().filter((d) => d.category === "Po termíne").length,
-      day = (iso, label) => {
-        const items = agendaItems(iso);
-        return (
-          '<div><div class="agday">' +
-          label +
-          " · " +
-          CAL_DOW[(new Date(iso + "T12:00").getDay() + 6) % 7] +
-          " " +
-          esc(format(iso)) +
-          "</div>" +
-          (items
-            .map(
-              (x) =>
-                '<div class="item ag-' +
-                x.k +
-                '"><div>' +
-                x.btn +
-                "<p>" +
-                x.p +
-                '</p></div><div class="date">' +
-                (x.t || (x.k === "task" ? "" : "celý deň")) +
-                "</div></div>",
-            )
-            .join("") || '<p class="muted agempty">Nič naplánované.</p>') +
-          "</div>"
-        );
-      };
-    return (
-      '<section class="panel agenda"><div class="panelhead"><h2>Agenda</h2><button class="btn" data-view="calendar">Kalendár</button></div><div class="list agcols">' +
-      day(data.today, "Dnes") +
-      day(tomorrow, "Zajtra") +
-      "</div>" +
-      (late
-        ? '<p class="agempty agmore"><button class="link" data-view="tasks" data-group="work">Moje úlohy: ' +
-          late +
-          " po termíne</button></p>"
-        : "") +
-      "</section>"
-    );
-  }
-  // Klienti BOZP a OPP v Prehľade: počty a klienti po termíne alebo s výkonom tento týždeň.
-  function klOverviewHtml() {
-    const all = (data.clients || []).filter((c) => !c.hidden);
-    if (!all.length) return "";
-    const rows = all.map((c) => [c, klNext(c)]),
-      late = rows.filter(([, n]) => n.group === "late"),
-      week = rows.filter(([, n]) => n.group === "week"),
-      defects = klOpenDefects("").filter((x) => all.some((c) => c.id === x.client)).length,
-      duty = all.filter((c) => klRemindLines(c).some((x) => x.flag === "late")).length,
-      top = late.concat(week).slice(0, 5);
-    return (
-      '<h2 class="ovsec">Klienti BOZP a OPP</h2>' +
-      '<section class="panel"><div class="panelhead"><h2>Výkony po termíne a tento týždeň' +
-      (late.length ? ' · <span style="color:var(--accent)">' + late.length + " po termíne</span>" : "") +
-      '</h2><button class="btn" data-view="clients">Všetci klienti</button></div>' +
-      '<div class="klsum"><span><b>' +
-      week.length +
-      "</b> výkonov tento týždeň</span>" +
-      '<button class="link" data-view="kldefects"><b>' +
-      defects +
-      "</b> otvorených nedostatkov</button>" +
-      "<span" +
-      (duty ? ' class="kllate"' : "") +
-      "><b>" +
-      duty +
-      "</b> klientov s povinnosťou po termíne</span></div>" +
-      '<div class="list">' +
-      (top.map(([c, n]) => klRowHtml(c, n)).join("") || empty("Žiadny výkon po termíne ani tento týždeň.")) +
-      "</div></section>"
-    );
-  }
-  function overview() {
+  // Čísla EnSafe hore v Prehľade (časť EnSafe): databáza, oslovené, ukážky, návštevy, úlohy, objednávky.
+  function ensMetrics() {
     const ds = data.devices,
       upcoming = appointments().filter((d) => d.confirmed && d.appointment.slice(0, 10) >= data.today);
-    const overdue = tasks().filter((d) => d.category === "Po termíne").length;
-    const mailT = tasks("mail"),
-      mailDue = mailT.filter((d) => d.category === "Po termíne" || d.category === "Dnes").length;
     return (
-      agendaHtml() +
-      '<h2 class="ovsec">EnSafe – evakuačné pomôcky</h2>' +
-      (mailT.length
-        ? '<div class="banner" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><span>Po mailingu čaká na zavolanie <strong>' +
-          mailT.length +
-          "</strong> zariadení" +
-          (mailDue ? " (" + mailDue + " dnes alebo po termíne)" : "") +
-          '. V Mojich úlohách nie sú, majú samostatný zoznam.</span><button class="btn" data-view="mailtasks">Zobraziť Po mailingu</button></div>'
-        : "") +
-      shipBanner() +
-      '<div class="grid"><section class="panel"><div class="panelhead"><h2>Moje úlohy' +
-      (overdue ? ' · <span style="color:var(--accent)">' + overdue + " po termíne</span>" : "") +
-      '</h2><button class="btn" data-view="tasks">Všetky úlohy</button></div><div class="list">' +
-      (tasks().slice(0, 5).map(taskItem).join("") || empty("Všetky úlohy sú vybavené.")) +
-      '</div></section><section class="panel"><div class="panelhead"><h2>Najbližšie ukážky</h2><button class="btn" data-view="appointments">Všetky termíny</button></div><div class="list">' +
-      (upcoming.slice(0, 5).map(apptItem).join("") || empty("Zatiaľ nie je dohodnutá budúca ukážka.")) +
-      "</div></section></div>" +
-      '<div class="metrics">' +
-      metric(ds.length, "Zariadení") +
-      metric(ds.filter((d) => d.contacted).length, "Oslovených pracovísk") +
+      '<div class="metrics ovmetrics">' +
+      metric(ds.length, "Zariadení v databáze", { cls: "hero" }) +
+      metric(ds.filter((d) => d.contacted).length, "Oslovených pracovísk", { of: ds.length }) +
+      metric(data.activityStats.visitedSites, "Osobne navštívených pracovísk", { of: ds.length }) +
+      metric(data.activityStats.coveredSites, "Pracovísk zastúpených na ukážkach", { of: ds.length }) +
       metric(upcoming.length, "Dohodnutých ukážok") +
       metric(data.activityStats.demoEvents, "Potvrdených ukážok") +
-      metric(data.activityStats.coveredSites, "Pracovísk zastúpených na ukážkach") +
-      metric(data.activityStats.visitedSites, "Osobne navštívených pracovísk") +
       metric(tasks().length, "Mojich otvorených úloh") +
-      metric(ds.filter((d) => d.order).length, "Potvrdených objednávok") +
+      metric(ds.filter((d) => d.order).length, "Potvrdených objednávok", { cls: "accent" }) +
       "</div>" +
-      '<div class="banner"><strong>Ukážky a návštevy sa počítajú samostatne.</strong> Spoločná ukážka je jedna udalosť; všetky zastúpené pracoviská sú uvedené v histórii.' +
+      '<p class="muted ovnote">Ukážky a návštevy sa počítajú samostatne – spoločná ukážka je jedna udalosť; všetky zastúpené pracoviská sú v histórii.' +
       (data.activityStats.visitOnlySites
         ? " " + data.activityStats.visitOnlySites + " návštevy zatiaľ nemajú potvrdenú praktickú ukážku."
         : "") +
-      "</div>" +
+      "</p>"
+    );
+  }
+  // Grafy EnSafe (Kontakty → Všetky, zbalené; otvorenie si pamätá localStorage ensafe-ovstats).
+  function statsHtml() {
+    let open = false;
+    try {
+      open = localStorage.getItem("ensafe-ovstats") === "1";
+    } catch (e) {}
+    return (
+      '<details class="more ovstats"' +
+      (open ? " open" : "") +
+      "><summary>Grafy EnSafe</summary>" +
       '<div class="grid"><section class="panel"><div class="panelhead"><h2>Stav oslovenia</h2></div>' +
       barChart("status") +
       '</section><section class="panel"><div class="panelhead"><h2>Zariadenia podľa okresu</h2></div>' +
       barChart("district") +
-      "</section></div>" +
-      klOverviewHtml()
+      "</section></div></details>"
+    );
+  }
+  /* ---------- Prehľad ----------
+     Prepínač EnSafe | BOZP a OPP (posledná voľba v localStorage ensafe-ovtab); EnSafe má navrchu čísla (ensMetrics). V každej časti 3 čísla
+     (po termíne · dnes · tento týždeň), zoznam „Na rade“ (po termíne, dnes, zajtra) a krátke upozornenia.
+     Položka: d = deň (yyyy-MM-dd), late = po termíne, t = čas, k = druh (demo, task, kl), check = zaškrtnutie úlohy. */
+  let ovTab = "";
+  const OV_MAX = 8; // najviac riadkov v zozname Na rade, ostatné cez odkaz
+  const plural = (n, one, few, many) => n + " " + (n === 1 ? one : n >= 2 && n <= 4 ? few : many);
+  const ovWeekEnd = () => klAddDays(data.today, 6 - ((new Date(data.today + "T12:00").getDay() + 6) % 7));
+  // EnSafe: moje úlohy (bez mailingových) a budúce ukážky; úloha v deň ukážky toho istého zariadenia sa nezdvojí.
+  function ovEnsItems() {
+    const out = [],
+      name = (d) => '<button class="name" data-detail="' + d.row + '">' + esc(d.name) + "</button>";
+    appointments()
+      .filter((d) => d.appointment.slice(0, 10) >= data.today)
+      .forEach((d) =>
+        out.push({
+          d: d.appointment.slice(0, 10),
+          t: calTime(d.appointment) || "celý deň",
+          k: "demo",
+          side: d.confirmed
+            ? '<span class="pill ok">Ukážka potvrdená</span>'
+            : '<span class="pill wait">Ukážka na potvrdenie</span>',
+          nm: name(d),
+          sub: esc(d.city),
+          mark: d.confirmed ? "ok" : "wait",
+          html: name(d) + "<p>Ukážka · " + esc(d.city) + "</p>",
+        }),
+      );
+    tasks()
+      .filter((d) => d.deadline)
+      .forEach((d) => {
+        const late = d.category === "Po termíne";
+        if (!late && d.appointment && d.appointment.slice(0, 10) === d.deadline) return;
+        out.push({
+          d: d.deadline,
+          late,
+          t: late ? '<span class="kllate">' + esc(format(d.deadline)) + "</span>" : "",
+          k: "task",
+          bar: statusColor(d.status)[2], // pás vľavo vo farbe stavu (ako v Úlohách)
+          side: status(d, true),
+          check: checkBtn(d),
+          nm: name(d),
+          sub: esc(d.taskText || d.action || "bez textu"),
+          html: name(d) + "<p>" + esc(d.taskText || d.action || "bez textu") + "</p>",
+        });
+      });
+    return out;
+  }
+  // BOZP a OPP: klienti s výkonom po termíne, plánované výkony, úlohy Flowii a termíny podľa periodicity.
+  function ovKlItems() {
+    const out = [];
+    (data.clients || [])
+      .filter((c) => !c.hidden)
+      .forEach((c) => {
+        const n = klNext(c),
+          city = c.city ? " · " + esc(c.city) : "",
+          name = '<button class="name" data-klcard="' + esc(c.id) + '">' + esc(c.name) + "</button>",
+          plan = c.plan && c.plan.slice(0, 10) >= data.today ? c.plan.slice(0, 10) : "";
+        if (n.group === "late")
+          out.push({ late: true, d: "", t: "", k: "kl", html: name + "<p>" + n.html + city + "</p>" });
+        if (plan)
+          out.push({
+            d: plan,
+            t: calTime(c.plan) || "celý deň",
+            k: "kl",
+            nm: name,
+            sub: "Výkon" + city,
+            html: name + "<p>Výkon" + city + "</p>",
+          });
+        const due = c.next ? (n.group !== "done" && n.group !== "late" ? c.next : "") : n.group !== "late" && n.when;
+        if (due && due !== plan)
+          out.push({
+            d: due,
+            t: "",
+            k: "kl",
+            nm: name,
+            sub: (c.next ? "Úloha vo Flowii: ďalší výkon" : "Výkon podľa periodicity") + city,
+            html: name + "<p>" + (c.next ? "Úloha vo Flowii: ďalší výkon" : "Výkon podľa periodicity") + city + "</p>",
+          });
+      });
+    return out;
+  }
+  // Riadok zoznamu Na rade: pás vľavo podľa druhu (úloha vo farbe stavu), vpravo čas/termín a štítok stavu.
+  function ovRow(x) {
+    return (
+      '<div class="item ag-' +
+      x.k +
+      (x.late ? " ag-late" : "") +
+      '"' +
+      (x.bar ? ' style="border-left-color:' + x.bar + '"' : "") +
+      '><div class="agline">' +
+      (x.check || "") +
+      "<div>" +
+      x.html +
+      '</div></div><div class="date">' +
+      x.t +
+      (x.side ? '<div class="agside">' + x.side + "</div>" : "") +
+      "</div></div>"
+    );
+  }
+  // Jedna časť Prehľadu: čísla, zoznam Na rade (obmedzený na OV_MAX) a upozornenia.
+  function ovPart(items, more, notes) {
+    const tom = klAddDays(data.today, 1),
+      we = ovWeekEnd(),
+      byT = (a, b) => (a.t || "99").localeCompare(b.t || "99"),
+      late = items.filter((x) => x.late),
+      today = items.filter((x) => !x.late && x.d === data.today).sort(byT),
+      tomo = items.filter((x) => !x.late && x.d === tom).sort(byT),
+      week = items.filter((x) => !x.late && x.d >= data.today && x.d <= we).length,
+      num = (n, label, cls) =>
+        '<div class="ovnum' +
+        (n && cls ? " " + cls : "") +
+        '"><strong>' +
+        n +
+        "</strong><span>" +
+        label +
+        "</span></div>";
+    let left = OV_MAX,
+      hidden = 0,
+      list = "";
+    [
+      ["Po termíne", late],
+      ["Dnes", today],
+      ["Zajtra", tomo],
+    ].forEach(([label, xs]) => {
+      if (!xs.length) return;
+      const shown = xs.slice(0, Math.max(left, 0));
+      hidden += xs.length - shown.length;
+      left -= shown.length;
+      if (shown.length)
+        list +=
+          '<div class="agday ' +
+          (xs === late ? "late" : xs === today ? "today" : "") +
+          '">' +
+          label +
+          " · " +
+          xs.length +
+          "</div>" +
+          shown.map(ovRow).join("");
+    });
+    return (
+      '<section class="panel ovp"><div class="panelhead"><h2>Na rade</h2>' +
+      more +
+      '</div><div class="ovnums">' +
+      num(late.length, "po termíne", "late") +
+      num(today.length, "dnes", "today") +
+      num(week, "tento týždeň", "week") +
+      '</div><div class="list">' +
+      (list || '<p class="muted agempty">Nič po termíne, na dnes ani na zajtra.</p>') +
+      "</div>" +
+      (hidden ? '<p class="ovmore muted">a ďalších ' + hidden + " – " + more + "</p>" : "") +
+      (notes.length ? '<div class="ovnotes">' + notes.join("") + "</div>" : "") +
+      "</section>"
+    );
+  }
+  // krátky dátum „Ut 2.12.“ pre Týždeň a Najbližšie
+  const ovDow = (iso) => CAL_DOW[(new Date(iso + "T12:00").getDay() + 6) % 7];
+  const ovShort = (iso) => +iso.slice(8, 10) + "." + +iso.slice(5, 7) + ".";
+  const OV_KINDS = { demo: "ukážka", task: "úloha – ďalší krok (zavolať, poslať…)", kl: "výkon alebo úloha vo Flowii" };
+  let ovDay = ""; // deň rozbalený v Týždni (yyyy-MM-dd)
+  // Týždeň na jeden pohľad: 7 dní od dnes, počet a bodka za každú položku časti (farba podľa druhu);
+  // klik na deň rozbalí pod pásom jeho zoznam (úlohy sa dajú odškrtnúť), druhý klik ho zbalí.
+  function ovWeek(items) {
+    const days = [...Array(7)].map((_, i) => klAddDays(data.today, i));
+    if (!days.includes(ovDay)) ovDay = "";
+    const used = new Set();
+    let cells = "";
+    for (let i = 0; i < 7; i++) {
+      const iso = klAddDays(data.today, i),
+        xs = items.filter((x) => !x.late && x.d === iso),
+        dow = (new Date(iso + "T12:00").getDay() + 6) % 7;
+      xs.forEach((x) => used.add(x.k));
+      cells +=
+        '<button type="button" class="ovday' +
+        (i === 0 ? " today" : "") +
+        (dow > 4 ? " we" : "") +
+        (xs.length ? "" : " free") +
+        (iso === ovDay ? " sel" : "") +
+        '" data-ovday="' +
+        iso +
+        '" aria-pressed="' +
+        (iso === ovDay) +
+        '"><span>' +
+        (i === 0 ? "Dnes" : CAL_DOW[dow]) +
+        " " +
+        ovShort(iso) +
+        '</span><div class="ovdayrow"><strong>' +
+        (xs.length || "–") +
+        '</strong><div class="ovdots">' +
+        xs
+          .slice(0, 8)
+          .map((x) => '<i class="ovdot k-' + x.k + '"></i>')
+          .join("") +
+        (xs.length > 8 ? "<em>+" + (xs.length - 8) + "</em>" : "") +
+        "</div></div></button>";
+    }
+    const byT = (a, b) => (a.t || "99").localeCompare(b.t || "99"),
+      sel = ovDay ? items.filter((x) => !x.late && x.d === ovDay).sort(byT) : [],
+      dayList = ovDay
+        ? '<div class="ovdaylist"><div class="agday today">' +
+          (ovDay === data.today ? "Dnes" : ovDow(ovDay) + " " + ovShort(ovDay)) +
+          " · " +
+          sel.length +
+          '</div><div class="list">' +
+          (sel.map(ovRow).join("") || '<p class="muted agempty">Na tento deň nič nie je.</p>') +
+          "</div></div>"
+        : "";
+    return (
+      '<section class="panel ovp"><div class="panelhead"><h2>Týždeň</h2><button class="btn" data-view="calendar">Kalendár</button></div>' +
+      '<div class="ovweek">' +
+      cells +
+      "</div>" +
+      (used.size
+        ? '<div class="ovlegend">' +
+          Object.keys(OV_KINDS)
+            .filter((k) => used.has(k))
+            .map((k) => '<span><i class="ovdot k-' + k + '"></i>' + OV_KINDS[k] + "</span>")
+            .join("") +
+          (ovDay ? "" : '<span class="ovhint">Klikni na deň – ukáže sa, čo na ten deň je.</span>') +
+          "</div>"
+        : "") +
+      dayList +
+      "</section>"
+    );
+  }
+  // Kompaktný riadok Najbližších: deň a čas · názov a obec · bodka potvrdenia ukážky (zelená/žltá).
+  function ovLine(x) {
+    return (
+      '<div class="ovline k-' +
+      x.k +
+      '"><span class="ovwhen">' +
+      (x.d === data.today ? "Dnes" : ovDow(x.d) + " " + ovShort(x.d)) +
+      (x.t && x.t !== "celý deň" ? " · " + x.t : "") +
+      '</span><span class="ovlname">' +
+      x.nm +
+      (x.sub ? "<small>" + x.sub + "</small>" : "") +
+      "</span>" +
+      (x.mark
+        ? '<i class="ovdot ' +
+          x.mark +
+          '" title="' +
+          (x.mark === "ok" ? "Ukážka potvrdená" : "Ukážka na potvrdenie") +
+          '"></i>'
+        : "") +
+      "</div>"
+    );
+  }
+  // Najbližšie (14 dní): ukážky EnSafe alebo výkony BOZP a OPP, jeden riadok na položku.
+  function ovSoon(items, title, more, empty) {
+    const end = klAddDays(data.today, 14),
+      xs = items
+        .filter((x) => !x.late && x.d && x.d <= end)
+        .sort((a, b) => (a.d + (a.t || "")).localeCompare(b.d + (b.t || "")));
+    return (
+      '<section class="panel ovp"><div class="panelhead"><h2>' +
+      title +
+      (xs.length ? " · " + xs.length : "") +
+      "</h2>" +
+      more +
+      '</div><div class="list">' +
+      (xs.slice(0, 8).map(ovLine).join("") || '<p class="muted agempty">' + empty + "</p>") +
+      "</div>" +
+      (xs.length > 8 ? '<p class="ovmore muted">a ďalších ' + (xs.length - 8) + " – " + more + "</p>" : "") +
+      "</section>"
+    );
+  }
+  // Zásielky, ktoré ešte nie sú doručené: dopravca a číslo (sledovanie), zariadenia, stav a kedy.
+  function ovShips() {
+    const gs = shipGroups().filter(shipOpen);
+    if (!gs.length) return "";
+    const rows = gs.slice(0, 5).map((g) => {
+      const open = g.filter((s) => s.status !== SHIP.done),
+        s = open.find((x) => x.status === SHIP.onWay) || open.find((x) => x.status === SHIP.stock) || open[0],
+        names = [
+          ...new Set(g.map((x) => (x.dev && byRow.get(x.dev) ? byRow.get(x.dev).name : x.name)).filter(Boolean)),
+        ];
+      return (
+        '<div class="item ag-ship' +
+        (g.some(shipLate) ? " ag-late" : "") +
+        '"><div><p class="ovshipno">' +
+        esc(g[0].carrier || "Zásielka") +
+        " · " +
+        shipNo(g[0]) +
+        "</p><p>" +
+        (names.length ? esc(names.join(", ")) : '<span class="muted">bez zariadenia</span>') +
+        '</p><p class="agside">' +
+        shipPill(s.status) +
+        (g.some(shipLate) ? " " + pill("Mešká", "warn") : "") +
+        (shipWhen(s) ? " " + esc(shipWhen(s)) : "") +
+        "</p></div></div>"
+      );
+    });
+    return (
+      '<section class="panel ovp"><div class="panelhead"><h2>Zásielky · ' +
+      gs.length +
+      '</h2><button class="btn" data-view="shipments">Zásielky</button></div><div class="list">' +
+      rows.join("") +
+      "</div>" +
+      (gs.length > 5 ? '<p class="ovmore muted">a ďalších ' + (gs.length - 5) + "</p>" : "") +
+      "</section>"
+    );
+  }
+  // dva panely vedľa seba (na mobile pod sebou); prázdny druhý = prvý na celú šírku
+  const ovPair = (a, b) => (b ? '<div class="ovpair">' + a + b + "</div>" : a);
+  const ovNote = (view, text) => '<button type="button" class="link" data-view="' + view + '">' + text + "</button>";
+  function ovEnsafe() {
+    const notes = [],
+      mailT = tasks("mail"),
+      mailDue = mailT.filter((d) => d.category === "Po termíne" || d.category === "Dnes").length;
+    if (mailT.length)
+      notes.push(
+        ovNote(
+          "mailtasks",
+          "Po mailingu: " +
+            plural(mailT.length, "zariadenie", "zariadenia", "zariadení") +
+            (mailDue ? " (" + mailDue + " dnes alebo po termíne)" : ""),
+        ),
+      );
+    const removed = (data.calRemoved || []).length;
+    if (removed && !data.readOnly)
+      notes.push(
+        ovNote("calendar", "Kalendár: " + plural(removed, "zmazaná udalosť", "zmazané udalosti", "zmazaných udalostí")),
+      );
+    const items = ovEnsItems();
+    return (
+      ensMetrics() +
+      ovPart(items, '<button class="btn" data-view="tasks">Úlohy a termíny</button>', notes) +
+      ovWeek(items) +
+      ovPair(
+        ovSoon(
+          items.filter((x) => x.k === "demo"),
+          "Najbližšie ukážky",
+          '<button class="btn" data-view="appointments">Termíny</button>',
+          "Na najbližších 14 dní nie je dohodnutá žiadna ukážka.",
+        ),
+        ovShips(),
+      )
+    );
+  }
+  function ovKl() {
+    const clients = (data.clients || []).filter((c) => !c.hidden);
+    if (!clients.length)
+      return '<p class="muted agempty">Klienti BOZP a OPP zatiaľ nie sú načítaní – <button class="link" data-view="clients">Klienti</button>.</p>';
+    const notes = [],
+      duty = clients.filter((c) => klRemindLines(c).some((x) => x.flag === "late")).length,
+      defects = klOpenDefects("").filter((x) => clients.some((c) => c.id === x.client)).length;
+    if (duty)
+      notes.push(
+        ovNote("clients", "Povinnosti a školenia po termíne: " + plural(duty, "klient", "klienti", "klientov")),
+      );
+    if (defects) notes.push(ovNote("kldefects", "Otvorené nedostatky: " + defects));
+    const items = ovKlItems(),
+      more = '<button class="btn" data-view="clients">Klienti</button>';
+    return (
+      ovPart(items, more, notes) +
+      ovWeek(items) +
+      ovSoon(items, "Najbližšie výkony", more, "Na najbližších 14 dní nie je naplánovaný žiadny výkon.")
+    );
+  }
+  function overview() {
+    if (!ovTab) {
+      ovTab = "ensafe";
+      try {
+        if (localStorage.getItem("ensafe-ovtab") === "kl") ovTab = "kl";
+      } catch (e) {}
+    }
+    const tab = (k, label) =>
+      '<button type="button" class="tab' +
+      (ovTab === k ? " active" : "") +
+      '" role="tab" aria-selected="' +
+      (ovTab === k) +
+      '" data-ovtab="' +
+      k +
+      '">' +
+      label +
+      "</button>";
+    return (
+      '<div class="tabs ovswitch" role="tablist">' +
+      tab("ensafe", "EnSafe") +
+      tab("kl", "BOZP a OPP") +
+      "</div>" +
+      (ovTab === "kl" ? ovKl() : ovEnsafe())
     );
   }
   // ---------- zásielky ----------
@@ -965,61 +1242,6 @@
     return [...m.values()].sort((a, b) => (b[0].sent || "").localeCompare(a[0].sent || "") || b[0].row - a[0].row);
   }
   const shipOpen = (g) => g.some((s) => s.status !== SHIP.done);
-  function shipSummary() {
-    const open = shipGroups().filter(shipOpen),
-      way = open.filter((g) => g.some((s) => s.status === SHIP.onWay)),
-      late = way.filter((g) => g.some(shipLate)).length,
-      etas = way
-        .map((g) => g[0].eta)
-        .filter(Boolean)
-        .sort();
-    return {
-      way: way.length,
-      late,
-      eta: etas[0] || "",
-      stock: shipActive().filter((s) => s.status === SHIP.stock && s.name).length,
-      free: open.filter((g) => g.every((s) => !s.name)).length,
-    };
-  }
-  function shipBanner() {
-    const x = shipSummary();
-    if (!x.way && !x.stock && !x.free) return "";
-    const p = [];
-    if (x.way)
-      p.push(
-        "<strong>" +
-          x.way +
-          "</strong> " +
-          (x.way === 1 ? "zásielka je" : x.way < 5 ? "zásielky sú" : "zásielok je") +
-          " na ceste" +
-          (x.late
-            ? ", <strong>" + x.late + "</strong> " + (x.late === 1 ? "mešká" : "meškajú")
-            : x.eta
-              ? " (očakávaná " + esc(format(x.eta)) + ")"
-              : ""),
-      );
-    if (x.stock)
-      p.push(
-        "tovar pre <strong>" +
-          x.stock +
-          "</strong> " +
-          (x.stock === 1 ? "zariadenie" : x.stock < 5 ? "zariadenia" : "zariadení") +
-          " čaká na rozvoz",
-      );
-    if (x.free)
-      p.push(
-        "<strong>" +
-          x.free +
-          "</strong> " +
-          (x.free === 1 ? "zásielka nemá" : "zásielky nemajú") +
-          " priradené zariadenia",
-      );
-    return (
-      '<div class="banner" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><span>Zásielky: ' +
-      p.join(" · ") +
-      '.</span><button class="btn" data-view="shipments">Zobraziť zásielky</button></div>'
-    );
-  }
   function shipGroupHtml(g) {
     const s0 = g[0],
       edit = shipCanEdit(),
@@ -2417,7 +2639,9 @@
                 ? subtabs() + shipView()
                 : g === "clients"
                   ? subtabs() + klView()
-                  : subtabs() + (view === "companies" ? companySummary() : "") + filters();
+                  : subtabs() +
+                    (view === "companies" ? companySummary() : view === "devices" ? statsHtml() : "") +
+                    filters();
     if (same) {
       Object.keys(keep).forEach((id) => {
         const el = $(id);
@@ -2599,9 +2823,33 @@
       if (i) i.focus();
     }
   }
+  // Kontakty: otvorenie zbalených Grafov EnSafe sa pamätá (toggle nebublá – zachytí sa na document)
+  document.addEventListener(
+    "toggle",
+    (e) => {
+      if (!e.target.classList || !e.target.classList.contains("ovstats")) return;
+      try {
+        localStorage.setItem("ensafe-ovstats", e.target.open ? "1" : "0");
+      } catch (err) {}
+    },
+    true,
+  );
   document.addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
+    if (b.dataset.ovday && data) {
+      ovDay = ovDay === b.dataset.ovday ? "" : b.dataset.ovday; // Týždeň v Prehľade: rozbaliť/zbaliť deň
+      render();
+      return;
+    }
+    if (b.dataset.ovtab && data) {
+      ovTab = b.dataset.ovtab; // prepínač Prehľadu EnSafe | BOZP a OPP
+      try {
+        localStorage.setItem("ensafe-ovtab", ovTab);
+      } catch (err) {}
+      render();
+      return;
+    }
     if (b.dataset.view && data) {
       view = (b.dataset.group && LAST[b.dataset.group]) || b.dataset.view;
       render();
@@ -4601,6 +4849,7 @@
     return {
       group,
       days,
+      when,
       html: due
         ? '<span class="' +
           (days < 0 ? "kllate" : "") +
