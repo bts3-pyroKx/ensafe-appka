@@ -272,6 +272,7 @@
   // v popise udalosti výkonu
   const CAL_WRITES = [
     "saveCall",
+    "updateCall",
     "completeTask",
     "setStatus",
     "saveContact",
@@ -3212,7 +3213,7 @@
     $("calleddlnote").textContent = latest
       ? ""
       : d
-        ? "Termín ďalšieho kroku sa dá zmeniť len pri poslednom hovore zariadenia."
+        ? "Termín ďalšieho kroku sa dá zmeniť len pri poslednom hovore zariadenia; termín stretnutia sa tu zmení len v denníku, nie v kalendári."
         : "";
     $("calledterror").hidden = true;
     $("saveedit").disabled = !!window.PREVIEW_DATA;
@@ -3246,7 +3247,8 @@
           : "Telefonát bol opravený v denníku hovorov" +
               (r && r.noteSynced ? ", v poznámke zariadenia" : "") +
               (r && r.taskSynced ? " aj v úlohe zariadenia" : "") +
-              ".",
+              "." +
+              (r && r.apptSynced ? " Termín stretnutia sa zapísal aj k zariadeniu (kalendár)." : ""),
       );
       await applySaved(r);
     } catch (err) {

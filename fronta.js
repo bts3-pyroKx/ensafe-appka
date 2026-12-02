@@ -296,6 +296,7 @@
           if (
             [
               "saveCall",
+              "updateCall",
               "completeTask",
               "setStatus",
               "saveContact",
