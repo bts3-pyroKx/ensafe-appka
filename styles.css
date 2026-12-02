@@ -768,14 +768,6 @@
     margin: 0 0 24px;
     font-size: 13px;
   }
-  .klsum {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 20px;
-    padding: 12px 24px;
-    border-bottom: 1px solid var(--line);
-    font-size: 14px;
-  }
   .panel {
     background: #fff;
     border: 1px solid var(--line);
@@ -1593,7 +1585,6 @@
   }
   .klvisit .link,
   .kldefpanel .link,
-  .klsum .link,
   .agempty .link {
     border: 0;
     background: none;
@@ -1605,7 +1596,6 @@
   }
   .klvisit .link:hover,
   .kldefpanel .link:hover,
-  .klsum .link:hover,
   .agempty .link:hover {
     text-decoration: underline;
   }

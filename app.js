@@ -228,16 +228,12 @@
       .join(" · ");
   }
   function showTimings() {
-    let dlg = $("timingdlg");
-    if (!dlg) {
-      dlg = document.createElement("dialog");
-      dlg.id = "timingdlg";
-      dlg.innerHTML =
-        '<div class="panelhead"><h2>Meranie rýchlosti</h2><button class="btn" data-close="timingdlg">Zavrieť</button></div>' +
+    const dlg = klDialog(
+      "timingdlg",
+      '<div class="panelhead"><h2>Meranie rýchlosti</h2><button class="btn" data-close="timingdlg">Zavrieť</button></div>' +
         '<div class="dialogbody"><p class="muted">Posledných 20 meraní, najnovšie hore. Text môžeš skopírovať a poslať.</p>' +
-        '<pre id="timingtext" style="white-space:pre-wrap;font-size:13px;line-height:1.6;margin:0"></pre></div>';
-      document.body.append(dlg);
-    }
+        '<pre id="timingtext" style="white-space:pre-wrap;font-size:13px;line-height:1.6;margin:0"></pre></div>',
+    );
     $("timingtext").textContent = timings.map(fmtTiming).join("\n\n") || "Zatiaľ žiadne meranie.";
     dlg.showModal();
   }
@@ -322,6 +318,36 @@
     return (
       d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0")
     );
+  }
+  // Deň v týždni z dátumu "yyyy-MM-dd…" (0 = pondelok), jeho skratka a počet dní od dnes (data.today).
+  function dowIdx(iso) {
+    return (new Date(iso.slice(0, 10) + "T12:00").getDay() + 6) % 7;
+  }
+  function dowName(iso) {
+    return CAL_DOW[dowIdx(iso)];
+  }
+  function dayDiff(iso) {
+    return Math.round((new Date(iso + "T12:00") - new Date(data.today + "T12:00")) / 864e5);
+  }
+  // mesiac "yyyy-MM" posunutý o n mesiacov
+  function ymAdd(ym, n) {
+    const [y, m] = ym.split("-").map(Number),
+      x = new Date(y, m - 1 + n, 1);
+    return x.getFullYear() + "-" + pad2(x.getMonth() + 1);
+  }
+  // nastavenia v prehliadači (localStorage môže byť zakázaný – potom sa nepamätajú); lsSet s null = zmazať
+  function lsGet(k) {
+    try {
+      return localStorage.getItem(k);
+    } catch (e) {
+      return null;
+    }
+  }
+  function lsSet(k, v) {
+    try {
+      if (v == null) localStorage.removeItem(k);
+      else localStorage.setItem(k, v);
+    } catch (e) {}
   }
   function install(next) {
     data = next;
@@ -648,46 +674,6 @@
       '" title="Označiť ako splnené" aria-label="Označiť úlohu ako splnenú"></button>'
     );
   }
-  function taskItem(d) {
-    return (
-      '<div class="item" style="border-left:3px solid ' +
-      statusColor(d.status)[2] +
-      ';padding-left:14px"><div style="display:flex;gap:12px;align-items:flex-start">' +
-      checkBtn(d) +
-      '<div><button class="name" data-detail="' +
-      d.row +
-      '">' +
-      esc(d.name) +
-      "</button><p>" +
-      esc(d.taskText || d.action) +
-      (d.actionMissing ? " " + MISSING : "") +
-      "</p><p>" +
-      esc(d.district) +
-      "</p><p>" +
-      status(d) +
-      '</p></div></div><div class="date">' +
-      (d.deadline ? esc(format(d.deadline)) + "<br>" : "") +
-      catPill(d.category) +
-      "</div></div>"
-    );
-  }
-  function apptItem(d) {
-    return (
-      '<div class="item" style="border-left:3px solid ' +
-      statusColor(d.status)[2] +
-      ';padding-left:14px"><div><button class="name" data-detail="' +
-      d.row +
-      '">' +
-      esc(d.name) +
-      "</button><p>" +
-      esc(d.city) +
-      " · " +
-      (d.confirmed ? "Potvrdené" : d.status === "Ukážka absolvovaná" ? "Absolvované" : "Na potvrdenie") +
-      '</p></div><div class="date">' +
-      esc(format(d.appointment, true)) +
-      "</div></div>"
-    );
-  }
   function barChart(key) {
     const groups = {};
     data.devices.forEach((d) => (groups[d[key]] = (groups[d[key]] || 0) + 1));
@@ -736,10 +722,7 @@
   }
   // Grafy EnSafe (Kontakty → Všetky, zbalené; otvorenie si pamätá localStorage ensafe-ovstats).
   function statsHtml() {
-    let open = false;
-    try {
-      open = localStorage.getItem("ensafe-ovstats") === "1";
-    } catch (e) {}
+    const open = lsGet("ensafe-ovstats") === "1";
     return (
       '<details class="more ovstats"' +
       (open ? " open" : "") +
@@ -758,7 +741,7 @@
   let ovTab = "";
   const OV_MAX = 8; // najviac riadkov v zozname Na rade, ostatné cez odkaz
   const plural = (n, one, few, many) => n + " " + (n === 1 ? one : n >= 2 && n <= 4 ? few : many);
-  const ovWeekEnd = () => klAddDays(data.today, 6 - ((new Date(data.today + "T12:00").getDay() + 6) % 7));
+  const ovWeekEnd = () => klAddDays(data.today, 6 - dowIdx(data.today));
   // EnSafe: moje úlohy (bez mailingových) a budúce ukážky; úloha v deň ukážky toho istého zariadenia sa nezdvojí.
   function ovEnsItems() {
     const out = [],
@@ -907,7 +890,6 @@
     );
   }
   // krátky dátum „Ut 2.12.“ pre Týždeň a Najbližšie
-  const ovDow = (iso) => CAL_DOW[(new Date(iso + "T12:00").getDay() + 6) % 7];
   const ovShort = (iso) => +iso.slice(8, 10) + "." + +iso.slice(5, 7) + ".";
   const OV_KINDS = { demo: "ukážka", task: "úloha – ďalší krok (zavolať, poslať…)", kl: "výkon alebo úloha vo Flowii" };
   let ovDay = ""; // deň rozbalený v Týždni (yyyy-MM-dd)
@@ -921,7 +903,7 @@
     for (let i = 0; i < 7; i++) {
       const iso = klAddDays(data.today, i),
         xs = items.filter((x) => !x.late && x.d === iso),
-        dow = (new Date(iso + "T12:00").getDay() + 6) % 7;
+        dow = dowIdx(iso);
       xs.forEach((x) => used.add(x.k));
       cells +=
         '<button type="button" class="ovday' +
@@ -951,7 +933,7 @@
       sel = ovDay ? items.filter((x) => !x.late && x.d === ovDay).sort(byT) : [],
       dayList = ovDay
         ? '<div class="ovdaylist"><div class="agday today">' +
-          (ovDay === data.today ? "Dnes" : ovDow(ovDay) + " " + ovShort(ovDay)) +
+          (ovDay === data.today ? "Dnes" : dowName(ovDay) + " " + ovShort(ovDay)) +
           " · " +
           sel.length +
           '</div><div class="list">' +
@@ -982,7 +964,7 @@
       '<div class="ovline k-' +
       x.k +
       '"><span class="ovwhen">' +
-      (x.d === data.today ? "Dnes" : ovDow(x.d) + " " + ovShort(x.d)) +
+      (x.d === data.today ? "Dnes" : dowName(x.d) + " " + ovShort(x.d)) +
       (x.t && x.t !== "celý deň" ? " · " + x.t : "") +
       '</span><span class="ovlname">' +
       x.nm +
@@ -1112,10 +1094,7 @@
   }
   function overview() {
     if (!ovTab) {
-      ovTab = "ensafe";
-      try {
-        if (localStorage.getItem("ensafe-ovtab") === "kl") ovTab = "kl";
-      } catch (e) {}
+      ovTab = lsGet("ensafe-ovtab") === "kl" ? "kl" : "ensafe";
     }
     const tab = (k, label) =>
       '<button type="button" class="tab' +
@@ -1689,12 +1668,7 @@
     );
   }
   function calShift(n) {
-    if (!n) calMonth = data.today.slice(0, 7);
-    else {
-      const [y, m] = calMonth.split("-").map(Number),
-        x = new Date(y, m - 1 + n, 1);
-      calMonth = x.getFullYear() + "-" + pad2(x.getMonth() + 1);
-    }
+    calMonth = n ? ymAdd(calMonth, n) : data.today.slice(0, 7);
     render();
   }
   // zariadenie k zmazanej udalosti: kľúč je „názov|obec“ malými písmenami (pri rovnakých názvoch „#2“…)
@@ -1849,16 +1823,11 @@
   let calCardOpen = false,
     calCardMonth = "",
     calCardKm = 30;
-  try {
-    calCardOpen = localStorage.getItem("ensafe-calcard") === "1";
-    const km = +localStorage.getItem("ensafe-calkm");
-    if (CAL_RADII.includes(km)) calCardKm = km;
-  } catch (e) {}
+  calCardOpen = lsGet("ensafe-calcard") === "1";
+  if (CAL_RADII.includes(+lsGet("ensafe-calkm"))) calCardKm = +lsGet("ensafe-calkm");
   function calCardRadius(km) {
     calCardKm = km;
-    try {
-      localStorage.setItem("ensafe-calkm", String(km));
-    } catch (e) {}
+    lsSet("ensafe-calkm", String(km));
     calCardMonth = "";
     if (detailRow) detail(detailRow);
   }
@@ -1893,9 +1862,7 @@
   }
   function calCardToggle() {
     calCardOpen = !calCardOpen;
-    try {
-      localStorage.setItem("ensafe-calcard", calCardOpen ? "1" : "0");
-    } catch (e) {}
+    lsSet("ensafe-calcard", calCardOpen ? "1" : "0");
     if (detailRow) detail(detailRow);
   }
   function calCardHtml(d) {
@@ -1933,7 +1900,7 @@
               .slice(0, 6)
               .map((x) => {
                 const day = x.appointment.slice(0, 10),
-                  wd = CAL_DOW[(new Date(day + "T12:00").getDay() + 6) % 7],
+                  wd = dowName(day),
                   t = calTime(x.appointment),
                   km = near.get(x.row),
                   s = calSuggest(x, km);
@@ -2009,12 +1976,7 @@
     );
   }
   function calCardShift(n) {
-    if (!n) calCardMonth = data.today.slice(0, 7);
-    else {
-      const [y, m] = calCardMonth.split("-").map(Number),
-        x = new Date(y, m - 1 + n, 1);
-      calCardMonth = x.getFullYear() + "-" + pad2(x.getMonth() + 1);
-    }
+    calCardMonth = n ? ymAdd(calCardMonth, n) : data.today.slice(0, 7);
     if (detailRow) detail(detailRow);
   }
   // klik na deň v kalendári karty: zápis telefonátu s termínom ukážky (9:00) a stavom „Termín dohodnutý“
@@ -2040,7 +2002,7 @@
         rows
           .map(([when, d, c]) => {
             if (c) {
-              const wd = CAL_DOW[(new Date(when.slice(0, 10) + "T12:00").getDay() + 6) % 7];
+              const wd = dowName(when.slice(0, 10));
               return (
                 '<div class="item calrow"><div class="caldate k-' +
                 klPlanKind(c) +
@@ -2062,7 +2024,7 @@
               );
             }
             const k = calKind(d),
-              wd = CAL_DOW[(new Date(d.appointment.slice(0, 10) + "T12:00").getDay() + 6) % 7];
+              wd = dowName(d.appointment.slice(0, 10));
             return (
               '<div class="item calrow"><div class="caldate k-' +
               k +
@@ -2580,9 +2542,7 @@
     if (sortState.key !== key) sortState = { key, dir: key === "last" ? -1 : 1 };
     else if (sortState.dir === (key === "last" ? -1 : 1)) sortState.dir = -sortState.dir;
     else sortState = { key: "", dir: 1 };
-    try {
-      localStorage.setItem("ensafe-sort", JSON.stringify(sortState));
-    } catch (e) {}
+    lsSet("ensafe-sort", JSON.stringify(sortState));
     results();
   }
   const FKEYS = ["search", "district", "category", "stage", "period", "confirmed", "type", "activitytype", "visited"];
@@ -2783,7 +2743,7 @@
   }
   function populateCall() {
     devSync(f().device);
-    selected = data.devices.find((d) => d.row === +f().device.value);
+    selected = byRow.get(+f().device.value);
     const d = selected;
     if (!d) return;
     f().status.value = d.rawStatus === "Neoslovené" || d.rawStatus === "Stav neoverený" ? "Oslovené" : d.rawStatus;
@@ -2829,9 +2789,7 @@
     "toggle",
     (e) => {
       if (!e.target.classList || !e.target.classList.contains("ovstats")) return;
-      try {
-        localStorage.setItem("ensafe-ovstats", e.target.open ? "1" : "0");
-      } catch (err) {}
+      lsSet("ensafe-ovstats", e.target.open ? "1" : "0");
     },
     true,
   );
@@ -2845,9 +2803,7 @@
     }
     if (b.dataset.ovtab && data) {
       ovTab = b.dataset.ovtab; // prepínač Prehľadu EnSafe | BOZP a OPP
-      try {
-        localStorage.setItem("ensafe-ovtab", ovTab);
-      } catch (err) {}
+      lsSet("ensafe-ovtab", ovTab);
       render();
       return;
     }
@@ -3081,7 +3037,7 @@
     vf().nextDeadline.value = "";
     vf().nextDeadline.min = data.today;
     $("visiterror").hidden = true;
-    visitSelected = data.devices.find((d) => d.row === +vf().device.value);
+    visitSelected = byRow.get(+vf().device.value);
     visitNextHint();
     visitPending = crypto.randomUUID();
     $("savevisit").disabled = !!window.PREVIEW_DATA;
@@ -3092,14 +3048,14 @@
     }
   }
   vf().device.onchange = () => {
-    visitSelected = data.devices.find((d) => d.row === +vf().device.value);
+    visitSelected = byRow.get(+vf().device.value);
     visitNextHint();
     visitPending = crypto.randomUUID();
   };
   const TRAINING_WAIT = "Čaká na školenie";
   // stav zariadenia, pre ktoré sa okno otvára (zariadenie čakajúce na školenie dostane predvolene typ Školenie)
   function visitSelected0(row) {
-    const d = row ? data.devices.find((d) => d.row === +row) : null;
+    const d = row ? byRow.get(+row) : null;
     return d ? d.status : "";
   }
   // pri školení sa ponúkne „Bude ďalšie školenie“ (stav ostane Čaká na školenie)
@@ -3285,7 +3241,7 @@
   function devSync(sel) {
     const inp = sel.parentNode.querySelector(".devsearch");
     if (!inp) return;
-    const d = data.devices.find((x) => String(x.row) === sel.value);
+    const d = byRow.get(+sel.value);
     inp.value = d ? devLabel(d) : "";
   }
   function devSearch(sel) {
@@ -3417,7 +3373,7 @@
   }
   async function saveStatus(row, btn) {
     if (statusSaving || window.PREVIEW_DATA) return;
-    const d = data.devices.find((x) => x.row === +row);
+    const d = byRow.get(+row);
     const st = $("detailstatus") && $("detailstatus").value;
     if (!d || !st) return;
     if (st === d.rawStatus) {
@@ -4089,7 +4045,7 @@
   }
   function openDone(row) {
     if (saving || visitSaving || editSaving || doneSaving) return;
-    const d = data.devices.find((x) => x.row === +row);
+    const d = byRow.get(+row);
     if (!d) return;
     leaveCard(); // formulár z karty: po zatvorení sa karta otvorí znova
     doneDev = d;
@@ -4796,7 +4752,7 @@
   const klNum = (x) => String(x).replace(".", ",");
   function klDeadline(c) {
     if (!c.deadline) return "";
-    const days = Math.round((new Date(c.deadline + "T12:00") - new Date(data.today + "T12:00")) / 864e5);
+    const days = dayDiff(c.deadline);
     return (
       '<span class="' +
       (days < 0 ? "kllate" : "") +
@@ -4844,8 +4800,8 @@
       due = c.plan && c.plan.slice(0, 10) >= data.today ? "" : m && last ? klAddMonths(last.date, +m[1]) : "";
     const when = c.plan && c.plan.slice(0, 10) >= data.today ? c.plan.slice(0, 10) : due;
     if (!when) return { group: "none", html: "" };
-    const days = Math.round((new Date(when + "T12:00") - new Date(data.today + "T12:00")) / 864e5),
-      dow = (new Date(data.today + "T12:00").getDay() + 6) % 7,
+    const days = dayDiff(when),
+      dow = dowIdx(data.today),
       weekEnd = klAddDays(data.today, 6 - dow),
       group = days < 0 ? "late" : when <= weekEnd ? "week" : when <= klAddDays(weekEnd, 7) ? "next" : "later";
     return {
@@ -4864,9 +4820,9 @@
   }
   function klNext(c) {
     if (!c.next) return klNextNoTask(c);
-    const days = Math.round((new Date(c.next + "T12:00") - new Date(data.today + "T12:00")) / 864e5),
+    const days = dayDiff(c.next),
       done = klVisitsOf(c.id).find((v) => v.date >= klAddDays(c.next, -klDoneWindow(c))),
-      dow = (new Date(data.today + "T12:00").getDay() + 6) % 7, // 0 = pondelok
+      dow = dowIdx(data.today), // 0 = pondelok
       weekEnd = klAddDays(data.today, 6 - dow),
       group = done
         ? "done"
@@ -4877,7 +4833,7 @@
             : c.next <= klAddDays(weekEnd, 7)
               ? "next"
               : "later",
-      wd = CAL_DOW[(new Date(c.next + "T12:00").getDay() + 6) % 7];
+      wd = dowName(c.next);
     return {
       group,
       days,
@@ -4903,10 +4859,7 @@
     }
   }
   function klDraftSet(id, v) {
-    try {
-      if (v) localStorage.setItem(KL_DRAFT + id, JSON.stringify(v));
-      else localStorage.removeItem(KL_DRAFT + id);
-    } catch (e) {}
+    lsSet(KL_DRAFT + id, v ? JSON.stringify(v) : null);
   }
   const klNewId = () =>
     (window.crypto && crypto.randomUUID
@@ -6369,11 +6322,9 @@
   let klCalOpen = false,
     klCalMonth = "",
     klCalFor = "";
-  try {
-    klCalOpen = localStorage.getItem("ensafe-klcal") === "1";
-  } catch (e) {}
+  klCalOpen = lsGet("ensafe-klcal") === "1";
   function klPlanText(iso) {
-    const wd = CAL_DOW[(new Date(iso.slice(0, 10) + "T12:00").getDay() + 6) % 7],
+    const wd = dowName(iso.slice(0, 10)),
       t = calTime(iso);
     return wd + " " + format(iso.slice(0, 10)) + (t ? " " + t.replace(/^0/, "") : " (celý deň)");
   }
@@ -6438,18 +6389,11 @@
   }
   function klCalToggle() {
     klCalOpen = !klCalOpen;
-    try {
-      localStorage.setItem("ensafe-klcal", klCalOpen ? "1" : "0");
-    } catch (e) {}
+    lsSet("ensafe-klcal", klCalOpen ? "1" : "0");
     if (klCardId) klCard(klCardId);
   }
   function klCalShift(n) {
-    if (!n) klCalMonth = data.today.slice(0, 7);
-    else {
-      const [y, m] = klCalMonth.split("-").map(Number),
-        x = new Date(y, m - 1 + n, 1);
-      klCalMonth = x.getFullYear() + "-" + pad2(x.getMonth() + 1);
-    }
+    klCalMonth = n ? ymAdd(klCalMonth, n) : data.today.slice(0, 7);
     if (klCardId) klCard(klCardId);
   }
   const KL_PLAN_FORM =
