@@ -1839,6 +1839,24 @@
   .kllist .kllate {
     font-weight: 600;
   }
+  /* telefonát s klientom */
+  .klstart .btn + .btn {
+    margin-top: 8px;
+  }
+  .klstep strong {
+    white-space: pre-line;
+  }
+  .klcheck {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    font-weight: 600;
+  }
+  #klcallres {
+    margin: 4px 0 8px;
+  }
+  #klcallres .btn.on,
   .kltraintpl .btn.on {
     background: var(--blue);
     border-color: var(--blue);

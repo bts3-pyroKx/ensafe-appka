@@ -27,6 +27,8 @@
     "vykonPlan",
     "prevadzkaSave",
     "klientKontakt",
+    "klientTelefonat",
+    "klientKrok",
   ];
   const store = {
     get(k) {

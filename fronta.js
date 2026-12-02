@@ -23,10 +23,12 @@
   // "p" = povinnosť klienta (úprava, splnenie), "e" = zamestnanec klienta, "t" = školenie zamestnanca (zrušenie);
   // nové školenie (skolenieSave) a nová prevádzka (prevadzkaSave bez riadku) sú „v“; "k" = klient (plán výkonu,
   // kontakt od technika);
-  // "r" = prevádzka klienta (úprava, zrušenie)
+  // "r" = prevádzka klienta (úprava, zrušenie); telefonát s klientom a jeho ďalší krok sú tiež „k“
   const KINDS = {
     vykonPlan: "k",
     klientKontakt: "k",
+    klientTelefonat: "k",
+    klientKrok: "k",
     skolenieSave: "v",
     zamestnanecSet: "e",
     skolenieZrus: "t",
@@ -149,6 +151,9 @@
         ": " +
         (a.place || "")
       );
+    if (it.name === "klientTelefonat")
+      return "Telefonát s klientom – " + n + ": " + (a.result || "") + (a.plan ? " (dohodnutý výkon)" : "");
+    if (it.name === "klientKrok") return "Ďalší krok – " + n + ": " + (a.done ? "splnený" : a.action || "");
     if (it.name === "klientKontakt")
       return "Kontakt od technika – " + n + ": " + ([a.person, a.phone].filter(Boolean).join(", ") || "vymazaný");
     if (it.name === "nedostatokSet")
@@ -313,6 +318,7 @@
               "vykonPlan",
               "prevadzkaSave",
               "klientKontakt",
+              "klientTelefonat",
               "vykonSave",
               "vykonZrus",
               "nedostatokSet",

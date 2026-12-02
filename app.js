@@ -276,6 +276,7 @@
     "vykonPlan",
     "prevadzkaSave",
     "klientKontakt",
+    "klientTelefonat",
     "vykonSave",
     "vykonZrus",
     "nedostatokSet",
@@ -795,6 +796,19 @@
           plan = c.plan && c.plan.slice(0, 10) >= data.today ? c.plan.slice(0, 10) : "";
         if (n.group === "late")
           out.push({ late: true, d: "", t: "", k: "kl", html: name + "<p>" + n.html + city + "</p>" });
+        if (c.stepDue) {
+          const late = c.stepDue < data.today,
+            txt = "Ďalší krok: " + esc(c.step || "bez textu") + city;
+          out.push({
+            d: c.stepDue,
+            late,
+            t: late ? '<span class="kllate">' + esc(format(c.stepDue)) + "</span>" : "",
+            k: "kl",
+            nm: name,
+            sub: txt,
+            html: name + "<p>" + txt + "</p>",
+          });
+        }
         if (plan)
           out.push({
             d: plan,
@@ -1796,7 +1810,7 @@
           ? klc
             ? '<button type="button" class="calnum calpick" data-klplanpick="' +
               iso +
-              '" title="Naplánovať výkon ' +
+              '" title="Naplánovať výkon alebo zapísať telefonát – ' +
               format(iso) +
               '">' +
               day +
@@ -5262,6 +5276,15 @@
           : c.next && klPlanMissed(c)
             ? '<span class="kllate">plán ' + esc(klPlanText(c.plan)) + " uplynul · výkon nezapísaný</span>"
             : "",
+        c.stepDue
+          ? '<span class="' +
+            (c.stepDue < data.today ? "kllate" : "klplan") +
+            '">' +
+            esc(c.step || "ďalší krok") +
+            " " +
+            esc(format(c.stepDue)) +
+            "</span>"
+          : "",
         c.city ? esc(c.city) : "",
         c.subtype ? pill(c.subtype + (c.period ? " · " + c.period : "")) : c.period ? pill(c.period) : "",
         c.hidden ? pill("Skrytý") : "",
@@ -6392,7 +6415,7 @@
       '</div><div class="calgrid">' +
       g.cells +
       '</div><p class="muted">Ukážky EnSafe (zelené) a výkony všetkých klientov (modré) s časom a obcou.' +
-      (klCanWrite() ? " Klikni na číslo dňa – otvorí sa plán výkonu na ten deň." : "") +
+      (klCanWrite() ? " Klikni na číslo dňa – naplánuješ výkon alebo zapíšeš telefonát s termínom výkonu." : "") +
       "</p></section>"
     );
   }
@@ -6439,20 +6462,22 @@
   }
   // čo už je v zvolený deň: ukážky EnSafe a výkony iných klientov
   function klPlanDay() {
-    const box = $("klplanday"),
-      iso = $("klplanform").elements.date.value;
-    if (!box) return;
-    if (!iso) return void (box.innerHTML = "");
+    const box = $("klplanday");
+    if (box) box.innerHTML = klDayHtml($("klplanform").elements.date.value, klPlanFor);
+  }
+  // čo už je v deň iso: ukážky EnSafe a výkony iných klientov (okrem klienta skip)
+  function klDayHtml(iso, skip) {
+    if (!iso) return "";
     const items = appointments()
       .filter((d) => d.appointment.slice(0, 10) === iso)
       .map((d) => [calTime(d.appointment), "Ukážka – " + d.name + (d.city ? ", " + d.city : "")])
       .concat(
         klPlans()
-          .filter((c) => c.id !== klPlanFor && c.plan.slice(0, 10) === iso)
+          .filter((c) => c.id !== skip && c.plan.slice(0, 10) === iso)
           .map((c) => [calTime(c.plan), "Výkon – " + c.name + (c.city ? ", " + c.city : "")]),
       )
       .sort((a, b) => (a[0] || "").localeCompare(b[0] || ""));
-    box.innerHTML = items.length
+    return items.length
       ? "<strong>V ten deň už je:</strong><ul>" +
         items.map(([t, x]) => "<li>" + (t ? "<b>" + t + "</b> " : "celý deň – ") + esc(x) + "</li>").join("") +
         "</ul>"
@@ -6796,6 +6821,228 @@
     }
   }
 
+  /* ---------- telefonát s klientom (hárok Telefonáty klientov) a ďalší krok (Klienti W–X) ---------- */
+  const klCallsOf = (id) =>
+    (data.clientCalls || [])
+      .filter((x) => x.client === id)
+      .sort((a, b) => b.date.localeCompare(a.date) || b.row - a.row);
+  const KL_CALL_RES = ["Nezdvihol", "Zavolať neskôr", "Dohodnutý termín výkonu", "Bez dohody"];
+  function klStepBox(c) {
+    if (!c.step && !c.stepDue) return "";
+    const late = c.stepDue && c.stepDue < data.today;
+    return (
+      '<div class="klplanbox klstep"><div class="grow"><small class="muted">Ďalší krok</small><strong>' +
+      esc(c.step || "bez textu") +
+      "</strong>" +
+      (c.stepDue
+        ? "<small" +
+          (late ? ' class="kllate"' : ' class="muted"') +
+          ">termín " +
+          esc(format(c.stepDue)) +
+          (late ? " – po termíne" : c.stepDue === data.today ? " – dnes" : "") +
+          "</small>"
+        : "") +
+      "</div>" +
+      (klCanWrite()
+        ? '<div class="quick"><button class="btn" data-klstepdone="' + esc(c.id) + '">Hotovo</button></div>'
+        : "") +
+      "</div>"
+    );
+  }
+  function klCallsHtml(id) {
+    const list = klCallsOf(id);
+    return (
+      '<div class="history"><h3>Telefonáty' +
+      (list.length ? " · " + list.length : "") +
+      "</h3>" +
+      (list.length
+        ? '<div class="list kllistbox">' +
+          list
+            .map(
+              (x) =>
+                '<div class="item"><div><strong>' +
+                esc(format(x.date)) +
+                " – " +
+                esc(x.result) +
+                "</strong>" +
+                (x.person || x.phone
+                  ? '<p class="muted">' + esc([x.person, x.phone].filter(Boolean).join(", ")) + "</p>"
+                  : "") +
+                (x.note ? '<p class="notes">' + esc(x.note) + "</p>" : "") +
+                (x.step || x.stepDue
+                  ? '<p class="muted">Ďalší krok: ' +
+                    esc(x.step) +
+                    (x.stepDue ? " (" + esc(format(x.stepDue)) + ")" : "") +
+                    "</p>"
+                  : "") +
+                (x.plan ? '<p class="muted">Dohodnutý výkon: ' + esc(klPlanText(x.plan)) + "</p>" : "") +
+                "</div></div>",
+            )
+            .join("") +
+          "</div>"
+        : '<p class="muted">Zatiaľ žiadny telefonát.</p>') +
+      "</div>"
+    );
+  }
+  // klik na deň v kalendári karty klienta: naplánovať výkon alebo zapísať telefonát s termínom výkonu v ten deň
+  function klPickOpen(id, iso) {
+    if (!klCanWrite()) return;
+    klDialog(
+      "klpickdlg",
+      '<div class="panelhead"><h2 id="klpicktitle"></h2><button class="btn" data-close="klpickdlg">Zavrieť</button></div><div class="dialogbody"><div id="klpickday" class="klplanday"></div><div class="formfoot" id="klpickbtns"></div></div>',
+    );
+    $("klpicktitle").textContent = dowName(iso) + " " + format(iso);
+    $("klpickday").innerHTML =
+      klDayHtml(iso, id) || '<span class="muted">V ten deň nie je naplánovaná žiadna ukážka ani výkon.</span>';
+    const v = (w) => esc(w + "|" + id + "|" + iso);
+    $("klpickbtns").innerHTML =
+      '<button type="button" class="btn" data-klpickgo="' +
+      v("plan") +
+      '">Naplánovať výkon</button><button type="button" class="btn primary" data-klpickgo="' +
+      v("call") +
+      '">Zapísať telefonát s termínom</button>';
+    $("klpickdlg").showModal();
+  }
+  const KL_CALL_FORM =
+    '<div class="panelhead"><h2>Telefonát s klientom</h2><button class="btn" data-close="klcalldlg">Zavrieť</button></div><div class="dialogbody"><form id="klcallform" novalidate>' +
+    '<p id="klcallname" style="margin-top:0;font-weight:700"></p>' +
+    '<div class="formgrid"><label class="field">Dátum hovoru<input name="date" type="date" required></label>' +
+    '<label class="field">Kontaktná osoba<input name="person" maxlength="150" autocomplete="off"></label>' +
+    '<label class="field">Telefón<input name="phone" type="tel" maxlength="100" autocomplete="off"></label></div>' +
+    '<div class="field" style="margin-top:12px"><span>Výsledok hovoru</span><div class="quick" id="klcallres"></div>' +
+    '<input name="result" maxlength="500" required placeholder="napr. Nezdvihol, zavolať po 15. decembri"></div>' +
+    '<label class="field" style="margin-top:12px">Poznámka<textarea name="note" maxlength="5000" rows="3"></textarea></label>' +
+    '<label class="klcheck"><input type="checkbox" name="planOn"> Dohodli sme termín výkonu</label>' +
+    '<div id="klcallplan" hidden><div class="formgrid"><label class="field">Dátum výkonu<input name="planDate" type="date"></label>' +
+    '<label class="field">Čas<input name="planTime" type="time"><small class="muted">prázdne = celý deň</small></label></div>' +
+    '<label class="field" id="klcallplacebox" style="margin-top:12px">Prevádzka<select name="place"></select></label>' +
+    '<div id="klcallday" class="klplanday"></div><p id="klcallreplan" class="muted" hidden></p></div>' +
+    '<h3 class="klh">Ďalší krok</h3><div class="formgrid"><label class="field">Čo treba urobiť<input name="action" maxlength="3000" placeholder="napr. Zavolať, poslať ponuku"></label>' +
+    '<label class="field">Termín<input name="deadline" type="date"></label></div>' +
+    '<p class="muted" style="font-size:13px">Nahradí doterajší ďalší krok klienta. Prázdne = bez ďalšieho kroku. Termín bez textu = „Zavolať“.</p>' +
+    '<p id="klcallerror" class="error" hidden role="alert"></p>' +
+    '<div class="formfoot"><button type="button" class="btn" data-close="klcalldlg">Zavrieť</button><button type="submit" class="btn primary" id="klcallsave">Uložiť telefonát</button></div></form></div>';
+  let klCallFor = "";
+  function klCallOpen(id, iso) {
+    const c = klById(id);
+    if (!c || !klCanWrite()) return;
+    klCallFor = id;
+    klDialog("klcalldlg", KL_CALL_FORM);
+    const f = $("klcallform"),
+      e = f.elements,
+      last = klCallsOf(id)[0];
+    f.reset();
+    f.dataset.rid = klNewId();
+    $("klcallname").textContent = c.name;
+    $("klcallres").innerHTML = KL_CALL_RES.map(
+      (x) => '<button type="button" class="btn" data-klres="' + esc(x) + '">' + esc(x) + "</button>",
+    ).join("");
+    e.date.value = data.today;
+    e.person.value = (last && last.person) || c.techPerson || c.person || "";
+    e.phone.value = (last && last.phone) || c.techPhone || String(c.phone || "").split(/[,;]/)[0].trim();
+    e.action.value = c.step || "";
+    e.deadline.value = c.stepDue || "";
+    e.planOn.checked = !!iso;
+    e.planDate.value = iso || "";
+    e.planTime.value = iso ? "08:00" : "";
+    klPlaceSelect(e.place, $("klcallplacebox"), c, klLastPlace(c));
+    $("klcallerror").hidden = true;
+    $("klcallsave").disabled = false;
+    klCallSync();
+    $("klcalldlg").showModal();
+  }
+  function klCallResult(x) {
+    const e = $("klcallform").elements;
+    e.result.value = x;
+    if (x === "Dohodnutý termín výkonu") {
+      e.planOn.checked = true;
+      if (!e.planTime.value) e.planTime.value = "08:00";
+    }
+    klCallSync();
+    (x === "Dohodnutý termín výkonu" && !e.planDate.value ? e.planDate : e.note).focus();
+  }
+  function klCallSync() {
+    const e = $("klcallform").elements,
+      c = klById(klCallFor),
+      on = e.planOn.checked,
+      has = c && c.plan && c.plan.slice(0, 10) >= data.today;
+    $("klcallplan").hidden = !on;
+    $("klcallday").innerHTML = on ? klDayHtml(e.planDate.value, klCallFor) : "";
+    $("klcallreplan").hidden = !(on && has);
+    if (on && has) $("klcallreplan").textContent = "Nahradí doterajší plán výkonu " + klPlanText(c.plan) + ".";
+    $("klcallres")
+      .querySelectorAll("[data-klres]")
+      .forEach((b) => b.classList.toggle("on", b.dataset.klres === e.result.value.trim()));
+  }
+  async function klCallSubmit(ev) {
+    ev.preventDefault();
+    if (klSaving) return;
+    const f = $("klcallform"),
+      e = f.elements,
+      c = klById(klCallFor),
+      btn = $("klcallsave"),
+      err = (s) => {
+        $("klcallerror").textContent = s;
+        $("klcallerror").hidden = false;
+      };
+    if (!c) return;
+    const result = e.result.value.trim();
+    if (!e.date.value || e.date.value > data.today) return err("Dátum hovoru musí byť dnes alebo v minulosti.");
+    if (!result) return err("Doplň výsledok hovoru.");
+    let plan = null;
+    if (e.planOn.checked) {
+      if (!e.planDate.value) return err("Doplň dátum výkonu.");
+      if (e.planDate.value < data.today) return err("Termín výkonu nemôže byť v minulosti.");
+      plan = { start: e.planDate.value + "T" + (e.planTime.value || "00:00"), place: e.place.value, note: "" };
+    }
+    if (refreshing) return err("Ešte obnovujem údaje po uložení, skús to o chvíľu.");
+    klSaving = true;
+    btn.disabled = true;
+    try {
+      const r = await timedSave("klientTelefonat", {
+        row: c.row,
+        id: c.id,
+        version: c.version,
+        name: c.name,
+        requestId: f.dataset.rid,
+        date: e.date.value,
+        result,
+        person: e.person.value.trim(),
+        phone: e.phone.value.trim(),
+        note: e.note.value.trim(),
+        action: e.action.value.trim(),
+        deadline: e.deadline.value,
+        plan,
+      });
+      $("klcalldlg").close();
+      if (!(r && r.queued))
+        toast(plan ? "Telefonát uložený, výkon naplánovaný na " + klPlanText(plan.start) + "." : "Telefonát uložený.");
+      await applySaved(r);
+    } catch (e2) {
+      err("Uloženie zlyhalo: " + ((e2 && e2.message) || e2));
+    } finally {
+      klSaving = false;
+      btn.disabled = false;
+    }
+  }
+  async function klStepDone(id, btn) {
+    const c = klById(id);
+    if (!c || klSaving || !klCanWrite()) return;
+    if (refreshing) return toast("Ešte obnovujem údaje po uložení, skús to o chvíľu.");
+    klSaving = true;
+    btn.disabled = true;
+    try {
+      const r = await timedSave("klientKrok", { row: c.row, id: c.id, version: c.version, name: c.name, done: true });
+      if (!(r && r.queued)) toast("Ďalší krok je splnený.");
+      await applySaved(r);
+    } catch (e2) {
+      toast("Uloženie zlyhalo: " + ((e2 && e2.message) || e2));
+    } finally {
+      klSaving = false;
+      btn.disabled = false;
+    }
+  }
+
   /* ---------- karta klienta ---------- */
   function klDialog(id, html) {
     let dlg = $(id);
@@ -6826,9 +7073,12 @@
           esc(id) +
           '">' +
           (draft ? "Pokračovať v rozpísanom výkone" : "Začať výkon") +
-          "</button></div>"
+          '</button><button class="btn" data-klcall="' +
+          esc(id) +
+          '">Zapísať telefonát</button></div>'
         : "") +
       ftQueueHtml(id) +
+      klStepBox(c) +
       klPlanBox(c) +
       klPlacesBox(c) +
       klDutiesBox(c) +
@@ -6874,7 +7124,8 @@
       (visits.length
         ? '<div class="list kllistbox">' + visits.map((v) => klVisitHtml(v, false)).join("") + "</div>"
         : '<p class="muted">Zatiaľ žiadny výkon.</p>') +
-      "</div>";
+      "</div>" +
+      klCallsHtml(id);
     if (!dlg.open) dlg.showModal();
     ftFill();
   }
@@ -7587,10 +7838,15 @@
     if (ds.kltrainedit) afterRefresh(() => klTrainEditOpen(ds.kltrainedit));
     if (ds.klplan) afterRefresh(() => klPlanOpen(ds.klplan, ""));
     if (ds.kltech) afterRefresh(() => klTechOpen(ds.kltech));
-    if (ds.klplanpick && klCardId) {
-      const id = klCardId;
-      afterRefresh(() => klPlanOpen(id, ds.klplanpick));
+    if (ds.klplanpick && klCardId) klPickOpen(klCardId, ds.klplanpick);
+    if (ds.klpickgo) {
+      const [what, id, iso] = ds.klpickgo.split("|");
+      $("klpickdlg").close();
+      afterRefresh(() => (what === "plan" ? klPlanOpen(id, iso) : klCallOpen(id, iso)));
     }
+    if (ds.klcall) afterRefresh(() => klCallOpen(ds.klcall, ""));
+    if (ds.klres) klCallResult(ds.klres);
+    if (ds.klstepdone) klStepDone(ds.klstepdone, b);
     if (ds.klcaltoggle) klCalToggle();
     if (ds.klcalnav) klCalShift(+ds.klcalnav);
     if (b.id === "klplancancel") klPlanCancel(b);
@@ -7628,6 +7884,8 @@
       klTrainSync();
     } else if (e.target.closest && e.target.closest("#klplanform")) {
       klPlanDay();
+    } else if (e.target.closest && e.target.closest("#klcallform")) {
+      klCallSync();
     } else if (e.target.closest && e.target.closest("#klform")) {
       if (e.target.name === "from" || e.target.name === "to") klDuration();
       if (e.target.classList.contains("klroom")) klRooms();
@@ -7660,6 +7918,7 @@
     if (e.target.id === "klempform") klEmpSubmit(e);
     if (e.target.id === "klplaceform") klPlaceSubmit(e);
     if (e.target.id === "kltechform") klTechSubmit(e);
+    if (e.target.id === "klcallform") klCallSubmit(e);
   });
   if (window.PREVIEW_DATA) {
     $("preview").hidden = false;
