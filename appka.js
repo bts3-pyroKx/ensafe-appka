@@ -26,6 +26,7 @@
     "skolenieUprav",
     "vykonPlan",
     "prevadzkaSave",
+    "klientKontakt",
   ];
   const store = {
     get(k) {

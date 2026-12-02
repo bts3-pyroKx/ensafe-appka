@@ -275,6 +275,7 @@
     "renameDevice",
     "vykonPlan",
     "prevadzkaSave",
+    "klientKontakt",
     "vykonSave",
     "vykonZrus",
     "nedostatokSet",
@@ -5174,7 +5175,7 @@
         .slice(0, 4);
     return (
       (data.clientError ? '<div class="error">' + esc(data.clientError) + "</div>" : "") +
-      '<div class="filters"><label class="field grow">Vyhľadať klienta<input id="klsearch" type="search" placeholder="Názov, obec, IČO, kontakt" value="' +
+      '<div class="filters"><label class="field grow">Vyhľadať klienta<input id="klsearch" type="search" placeholder="Názov, obec, IČO, kontakt, telefón" value="' +
       esc(klQuery) +
       '"></label>' +
       (klOwnerDash()
@@ -5205,10 +5206,18 @@
     );
   }
   function klListHtml() {
-    const q = normalize(klQuery.trim()),
+    const raw = klQuery.trim(),
+      // hľadanie telefónu: porovnajú sa len číslice (ako pri zariadeniach)
+      q = /^[+\d\s/().-]{6,}$/.test(raw) && raw.replace(/\D/g, "").length >= 6 ? phoneDigits(raw) : normalize(raw),
+      klHay = (c) =>
+        normalize(
+          [c.name, c.city, c.ico, c.person, c.address, c.email, c.techPerson]
+            .concat([c.phone, c.techPhone].join(",").split(/[,;]/).map(phoneDigits))
+            .join(" "),
+        ),
       list = (data.clients || [])
         .filter((c) => klShowHidden || !c.hidden)
-        .filter((c) => !q || normalize([c.name, c.city, c.ico, c.person, c.address].join(" ")).includes(q))
+        .filter((c) => !q || klHay(c).includes(q))
         .sort((a, b) => (a.next || "9999").localeCompare(b.next || "9999") || a.name.localeCompare(b.name, "sk"));
     if (!list.length)
       return empty(
@@ -6700,6 +6709,93 @@
     }
   }
 
+  /* ---------- kontakt od technika (Klienti U–V, popri kontakte z Flowii; načítanie z Flowii ho nemení) ---------- */
+  const klTel = (s) =>
+    String(s || "")
+      .split(/[,;]/)
+      .map((p) => p.trim())
+      .filter(Boolean)
+      .map((p) => '<a href="tel:' + esc(p.replace(/[^\d+]/g, "")) + '">' + esc(p) + "</a>")
+      .join(", ");
+  function klTechBox(c) {
+    const has = c.techPerson || c.techPhone,
+      btn = klCanWrite()
+        ? '<button class="link" data-kltech="' +
+          esc(c.id) +
+          '">' +
+          (has ? "Upraviť" : "+ Kontakt od technika") +
+          "</button>"
+        : "";
+    if (!has) return btn ? "<p>" + btn + "</p>" : "";
+    return (
+      '<div class="nextstep"><span>Kontakt od technika</span>' +
+      (c.techPerson ? "<p><strong>" + esc(c.techPerson) + "</strong></p>" : "") +
+      line("phone", klTel(c.techPhone)) +
+      (btn ? "<p>" + btn + "</p>" : "") +
+      "</div>"
+    );
+  }
+  const KL_TECH_FORM =
+    '<div class="panelhead"><h2>Kontakt od technika</h2><button class="btn" data-close="kltechdlg">Zavrieť</button></div><div class="dialogbody"><form id="kltechform" novalidate>' +
+    '<p id="kltechname" style="margin-top:0;font-weight:700"></p>' +
+    '<p id="kltechflowii" class="muted"></p>' +
+    '<div class="formgrid"><label class="field">Kontaktná osoba<input name="person" maxlength="150" autocomplete="off"></label>' +
+    '<label class="field">Telefón<input name="phone" type="tel" maxlength="100" autocomplete="off" placeholder="0905 123 456"></label></div>' +
+    '<p class="muted" style="font-size:13px">Uloží sa popri kontakte z Flowii – načítanie z Flowii ho neprepíše. Viac čísel oddeľ čiarkou.</p>' +
+    '<p id="kltecherror" class="error" hidden role="alert"></p>' +
+    '<div class="formfoot"><button type="button" class="btn" data-close="kltechdlg">Zavrieť</button><button type="submit" class="btn primary" id="kltechsave">Uložiť kontakt</button></div></form></div>';
+  let klTechFor = "";
+  function klTechOpen(id) {
+    const c = klById(id);
+    if (!c || !klCanWrite()) return;
+    klTechFor = id;
+    klDialog("kltechdlg", KL_TECH_FORM);
+    const e = $("kltechform").elements;
+    $("kltechname").textContent = c.name;
+    $("kltechflowii").textContent = "Vo Flowii: " + ([c.person, c.phone].filter(Boolean).join(", ") || "bez kontaktu");
+    e.person.value = c.techPerson || "";
+    e.phone.value = c.techPhone || "";
+    $("kltecherror").hidden = true;
+    $("kltechsave").disabled = false;
+    $("kltechdlg").showModal();
+  }
+  async function klTechSubmit(ev) {
+    ev.preventDefault();
+    if (klSaving) return;
+    const e = $("kltechform").elements,
+      c = klById(klTechFor),
+      btn = $("kltechsave"),
+      err = (s) => {
+        $("kltecherror").textContent = s;
+        $("kltecherror").hidden = false;
+      };
+    if (!c) return;
+    const person = e.person.value.trim(),
+      phone = e.phone.value.trim();
+    if (phone && phone.replace(/\D/g, "").length < 6) return err("Telefón nie je platné číslo.");
+    if (refreshing) return err("Ešte obnovujem údaje po uložení, skús to o chvíľu.");
+    klSaving = true;
+    btn.disabled = true;
+    try {
+      const r = await timedSave("klientKontakt", {
+        row: c.row,
+        id: c.id,
+        version: c.version,
+        name: c.name,
+        person,
+        phone,
+      });
+      $("kltechdlg").close();
+      if (!(r && r.queued)) toast(person || phone ? "Kontakt od technika uložený." : "Kontakt od technika vymazaný.");
+      await applySaved(r);
+    } catch (e2) {
+      err("Uloženie zlyhalo: " + ((e2 && e2.message) || e2));
+    } finally {
+      klSaving = false;
+      btn.disabled = false;
+    }
+  }
+
   /* ---------- karta klienta ---------- */
   function klDialog(id, html) {
     let dlg = $(id);
@@ -6722,12 +6818,7 @@
     const visits = klVisitsOf(id),
       open = klOpenDefects(id),
       draft = klDraftGet(id),
-      phones = String(c.phone || "")
-        .split(/[,;]/)
-        .map((p) => p.trim())
-        .filter(Boolean)
-        .map((p) => '<a href="tel:' + esc(p.replace(/[^\d+]/g, "")) + '">' + esc(p) + "</a>")
-        .join(", ");
+      phones = klTel(c.phone);
     $("kltitle").textContent = c.name;
     $("klcontent").innerHTML =
       (klCanWrite()
@@ -6748,6 +6839,7 @@
       line("mail", c.email ? '<a href="mailto:' + esc(c.email) + '">' + esc(c.email) + "</a>" : "") +
       line("place", esc(c.address)) +
       (c.ico ? "<p>IČO " + esc(c.ico) + "</p>" : "") +
+      klTechBox(c) +
       '</div><div class="detailbox"><h3>Zákazka vo Flowii</h3>' +
       "<p>" +
       (c.subtype ? pill(c.subtype) + " " : "") +
@@ -7494,6 +7586,7 @@
     if (ds.klstaffadd) afterRefresh(() => klTrainOpen(ds.klstaffadd, { noTrain: true }));
     if (ds.kltrainedit) afterRefresh(() => klTrainEditOpen(ds.kltrainedit));
     if (ds.klplan) afterRefresh(() => klPlanOpen(ds.klplan, ""));
+    if (ds.kltech) afterRefresh(() => klTechOpen(ds.kltech));
     if (ds.klplanpick && klCardId) {
       const id = klCardId;
       afterRefresh(() => klPlanOpen(id, ds.klplanpick));
@@ -7566,6 +7659,7 @@
     if (e.target.id === "klplanform") klPlanSubmit(e);
     if (e.target.id === "klempform") klEmpSubmit(e);
     if (e.target.id === "klplaceform") klPlaceSubmit(e);
+    if (e.target.id === "kltechform") klTechSubmit(e);
   });
   if (window.PREVIEW_DATA) {
     $("preview").hidden = false;

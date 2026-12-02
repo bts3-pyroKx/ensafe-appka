@@ -21,10 +21,12 @@
   // čoho sa zápis týka: "d" = riadok denníka hovorov, "s" = riadok zásielky, "c" = zariadenie v Kontaktoch,
   // "v" = nový výkon alebo nová povinnosť u klienta (nový riadok, bez verzie), "x" = výkon (prenos), "n" = nedostatok,
   // "p" = povinnosť klienta (úprava, splnenie), "e" = zamestnanec klienta, "t" = školenie zamestnanca (zrušenie);
-  // nové školenie (skolenieSave) a nová prevádzka (prevadzkaSave bez riadku) sú „v“; "k" = klient (plán výkonu);
+  // nové školenie (skolenieSave) a nová prevádzka (prevadzkaSave bez riadku) sú „v“; "k" = klient (plán výkonu,
+  // kontakt od technika);
   // "r" = prevádzka klienta (úprava, zrušenie)
   const KINDS = {
     vykonPlan: "k",
+    klientKontakt: "k",
     skolenieSave: "v",
     zamestnanecSet: "e",
     skolenieZrus: "t",
@@ -47,10 +49,10 @@
           ? "x"
           : "v"
         : it.name === "prevadzkaSave"
-        ? it.arg.row != null
-          ? "r"
-          : "v"
-        : KINDS[it.name] || "c";
+          ? it.arg.row != null
+            ? "r"
+            : "v"
+          : KINDS[it.name] || "c";
   // aktuálna verzia riadku na serveri podľa naposledy načítaného dashboardu (undefined = riadok tam nie je / má iný názov)
   function versionNow(it) {
     if (!data) return undefined;
@@ -103,12 +105,19 @@
         (a.types || []).join(", ") +
         (a.defects && a.defects.length ? ", nedostatky: " + a.defects.length : "")
       );
-    if (it.name === "vykonZrus") return "Zmazaný výkon – " + n + (a.date ? ": " + a.date.split("-").reverse().join(".") : "");
+    if (it.name === "vykonZrus")
+      return "Zmazaný výkon – " + n + (a.date ? ": " + a.date.split("-").reverse().join(".") : "");
     if (it.name === "vykonMark") return "Prenos výkonu – " + n + ": " + (a.field === "ecosun" ? "EcoSun" : "EBOZ");
     if (it.name === "povinnostSave")
       return (a.row != null ? "Úprava povinnosti – " : "Nová povinnosť – ") + n + ": " + (a.text || "");
     if (it.name === "povinnostSet")
-      return "Povinnosť – " + n + ": " + (a.text || "") + (a.action === "cancel" ? " (zrušená)" : a.action === "reopen" ? " (vrátená medzi aktívne)" : " (splnená)");
+      return (
+        "Povinnosť – " +
+        n +
+        ": " +
+        (a.text || "") +
+        (a.action === "cancel" ? " (zrušená)" : a.action === "reopen" ? " (vrátená medzi aktívne)" : " (splnená)")
+      );
     if (it.name === "vykonPlan")
       return (
         "Plán výkonu – " +
@@ -131,8 +140,7 @@
       );
     if (it.name === "zamestnanecSet")
       return "Zamestnanec – " + n + ": " + (a.person || "") + (a.left ? " (odišiel)" : "");
-    if (it.name === "skolenieUprav")
-      return "Úprava školenia – " + n + ": " + (a.person || "") + ", " + (a.type || "");
+    if (it.name === "skolenieUprav") return "Úprava školenia – " + n + ": " + (a.person || "") + ", " + (a.type || "");
     if (it.name === "skolenieZrus") return "Zrušené školenie – " + n + ": " + (a.person || "") + ", " + (a.type || "");
     if (it.name === "prevadzkaSave")
       return (
@@ -141,6 +149,8 @@
         ": " +
         (a.place || "")
       );
+    if (it.name === "klientKontakt")
+      return "Kontakt od technika – " + n + ": " + ([a.person, a.phone].filter(Boolean).join(", ") || "vymazaný");
     if (it.name === "nedostatokSet")
       return (
         "Nedostatok – " + n + (a.text !== undefined ? ": oprava textu" : a.fixed ? ": odstránený" : ": znova otvorený")
@@ -302,6 +312,7 @@
               "saveContact",
               "vykonPlan",
               "prevadzkaSave",
+              "klientKontakt",
               "vykonSave",
               "vykonZrus",
               "nedostatokSet",
