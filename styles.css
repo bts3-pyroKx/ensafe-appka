@@ -1393,7 +1393,7 @@
   }
 
   /* ---------- kalendár ukážok ---------- */
-  /* zelená EnSafe (#119039, rovnaká ako kalendár „Ukážky EnSafe“) = potvrdené, žltá = na potvrdenie, sivá = minulé */
+  /* zelená EnSafe (#119039, ako ukážky v Google kalendári) = potvrdené, žltá = na potvrdenie, sivá = minulé */
   .calhead {
     display: flex;
     align-items: center;
@@ -2084,6 +2084,95 @@
   }
   .calcard .calnear .muted {
     margin: 4px 0 0;
+  }
+  /* plán cesty na deň (ukážky EnSafe, úseky po ceste) */
+  .calday.sel {
+    box-shadow: inset 0 0 0 2px #119039;
+  }
+  .calhint {
+    margin: 8px 0 0;
+    font-size: 13px;
+  }
+  .route {
+    margin: 12px 0;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-left: 4px solid #119039;
+    border-radius: 8px;
+    font-size: 14px;
+  }
+  .routehead {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    align-items: baseline;
+  }
+  .routehead small {
+    color: var(--muted);
+  }
+  .routelist {
+    list-style: none;
+    margin: 8px 0;
+    padding: 0;
+  }
+  .rstop {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+  }
+  .rstop small {
+    display: block;
+    color: var(--muted);
+  }
+  .rstop button.link {
+    border: 0;
+    background: none;
+    padding: 0;
+    font: inherit;
+    font-weight: 600;
+    color: var(--blue);
+    cursor: pointer;
+  }
+  .rstop.mine strong {
+    color: #119039;
+  }
+  .rnum {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    background: #119039;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    display: grid;
+    place-items: center;
+  }
+  .rleg {
+    margin: 4px 0 4px 10px;
+    padding: 2px 0 2px 20px;
+    border-left: 2px dashed var(--line);
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .rwarn {
+    color: #b42318;
+    font-weight: 600;
+  }
+  .routeact {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .route .muted {
+    margin: 6px 0 0;
+    font-size: 12px;
+  }
+  .calnear .routecalc {
+    margin-top: 6px;
+  }
+  a.btn.gmaps {
+    text-decoration: none;
   }
   .calremoved .item {
     display: flex;

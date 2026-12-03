@@ -910,7 +910,8 @@
   let ovDay = ""; // deň rozbalený v Týždni (yyyy-MM-dd)
   // Týždeň na jeden pohľad: 7 dní od dnes, počet a bodka za každú položku časti (farba podľa druhu);
   // klik na deň rozbalí pod pásom jeho zoznam (úlohy sa dajú odškrtnúť), druhý klik ho zbalí.
-  function ovWeek(items) {
+  // ens = časť EnSafe: pri dni s viacerými ukážkami aj plán cesty (dayRouteHtml)
+  function ovWeek(items, ens) {
     const days = [...Array(7)].map((_, i) => klAddDays(data.today, i));
     if (!days.includes(ovDay)) ovDay = "";
     const used = new Set();
@@ -953,7 +954,9 @@
           sel.length +
           '</div><div class="list">' +
           (sel.map(ovRow).join("") || '<p class="muted agempty">Na tento deň nič nie je.</p>') +
-          "</div></div>"
+          "</div>" +
+          (ens && dayDemos(ovDay).length > 1 ? dayRouteHtml(ovDay, "ovday") : "") +
+          "</div>"
         : "";
     return (
       '<section class="panel ovp"><div class="panelhead"><h2>Týždeň</h2><button class="btn" data-view="calendar">Kalendár</button></div>' +
@@ -1075,7 +1078,7 @@
     return (
       ensMetrics() +
       ovPart(items, '<button class="btn" data-view="tasks">Úlohy a termíny</button>', notes) +
-      ovWeek(items) +
+      ovWeek(items, true) +
       ovPair(
         ovSoon(
           items.filter((x) => x.k === "demo"),
@@ -1601,10 +1604,11 @@
     }
   }
   /* ---------- kalendár ukážok (záložka Kalendár) ----------
-     Termíny zo stĺpca L (d.appointment) po mesiacoch. Potvrdené budúce termíny sú v Google kalendári „Ukážky EnSafe“
+     Termíny zo stĺpca L (d.appointment) po mesiacoch. Potvrdené budúce termíny sú v hlavnom Google kalendári vlastníka (zelené)
      a synchronizujú sa obojsmerne (src/Kalendar.js): posun v Google kalendári sa zapíše sem, zmazaná udalosť čaká
      na rozhodnutie (data.calRemoved). Pri otvorení záložky sa synchronizácia spustí na pozadí (najviac raz za 2 min). */
   let calMonth = "", // zobrazený mesiac "2026-11"
+    calDay = "", // deň s plánom cesty pod mriežkou (yyyy-MM-dd), "" = žiadny
     calSyncAt = 0,
     calSyncing = false;
   const calBusy = new Set();
@@ -1627,7 +1631,7 @@
     ok: "Potvrdený termín – aj v Google kalendári",
     warn: "Termín na potvrdenie – v Google kalendári nie je",
     past: "Minulý alebo absolvovaný termín",
-    kl: "Výkon BOZP a OPP – v Google kalendári „Výkony BOZP a OPP“",
+    kl: "Výkon BOZP a OPP – v Google kalendári (modrý)",
   };
   // plánované výkony klientov (neskrytí klienti s plánom), zoradené podľa termínu
   const klPlans = () =>
@@ -1738,7 +1742,7 @@
     if (!el) return;
     const can = !data.readOnly && !window.PREVIEW_DATA;
     el.innerHTML =
-      "Potvrdené ukážky sú v Google kalendári „Ukážky EnSafe“, plánované výkony v „Výkony BOZP a OPP“. Oba sa synchronizujú v oboch smeroch: posun v Google kalendári sa sem prenesie do pár minút, zmazanie čaká na tvoje rozhodnutie." +
+      "Potvrdené ukážky (zelené) a plánované výkony (modré) sú v tvojom hlavnom Google kalendári – vidia ich aj kolegovia, s ktorými ho zdieľaš. Synchronizujú sa v oboch smeroch: posun v Google kalendári sa sem prenesie do pár minút, zmazanie čaká na tvoje rozhodnutie." +
       (can
         ? ' <button type="button" class="link" id="calsyncnow"' +
           (calSyncing ? " disabled" : "") +
@@ -1804,6 +1808,7 @@
       cells +=
         '<div class="calday' +
         (iso === data.today ? " today" : "") +
+        (!card && iso === calDay ? " sel" : "") +
         ((lead + day - 1) % 7 > 4 ? " weekend" : "") +
         '">' +
         (pick && iso >= data.today
@@ -1822,7 +1827,17 @@
               '">' +
               day +
               "</button>"
-          : '<span class="calnum">' + day + "</span>") +
+          : !card && evs.length
+            ? '<button type="button" class="calnum calpick" data-calday="' +
+              iso +
+              '" aria-pressed="' +
+              (iso === calDay) +
+              '" title="Plán cesty na ' +
+              format(iso) +
+              '">' +
+              day +
+              "</button>"
+            : '<span class="calnum">' + day + "</span>") +
         (klc && klc.next === iso && !(klc.plan && klc.plan.slice(0, 10) === iso)
           ? '<span class="calev k-due" title="Termín úlohy vo Flowii: ' + esc(klc.task || "") + '">Termín Flowii</span>'
           : "") +
@@ -1860,16 +1875,195 @@
   // Návrh času ukážky v deň ukážky v okolí: po nej (dĺžka ukážky + odhad cesty), a keď by sa nestihla do 17:00,
   // tak pred ňou. Cesta = vzdušná vzdialenosť × 1,3 pri 60 km/h, zaokrúhlené nahor na 15 min. Ukážka bez času → 9:00.
   const CAL_LEN_MIN = 120; // rovnako ako CAL.durationMin v Kalendar.js
-  function calSuggest(x, km) {
+  // road = úsek po ceste (routeGet) – ak je spočítaný, berie sa jeho čas namiesto odhadu
+  function calSuggest(x, km, road) {
     const t = calTime(x.appointment);
     if (!t) return { time: "09:00", travel: 0, after: true };
-    const travel = Math.max(15, Math.ceil((km * 1.3) / 15) * 15),
+    const travel = Math.max(15, Math.ceil((road && road.min != null ? road.min : km * 1.3) / 15) * 15),
       start = +t.slice(0, 2) * 60 + +t.slice(3, 5),
       after = start + CAL_LEN_MIN + travel,
       before = start - travel - CAL_LEN_MIN,
       useAfter = after + CAL_LEN_MIN <= 17 * 60 || before < 7 * 60,
       m = useAfter ? Math.ceil(after / 15) * 15 : Math.floor(before / 15) * 15;
     return { time: pad2(Math.floor(m / 60)) + ":" + pad2(m % 60), travel, after: useAfter };
+  }
+  // ---------- Trasa po ceste autom ----------
+  // Km a čas po ceste počíta server (trasaRoute v Mapa.js, služba Google Maps) len na tlačidlo „Spočítať km po ceste“.
+  // Výsledky úsekov si stránka pamätá v localStorage „ensafe-trasy“ (kľúč = polohy oboch koncov), takže ten istý
+  // úsek sa nepočíta znova; dovtedy sa ukazuje odhad vzdušnou čiarou. Navigácia nie – len odkaz do Google Máp.
+  const ROUTE_MAX = 10, // úsekov na jedno volanie (rovnako ako ROUTE.max v Mapa.js)
+    ROUTE_KEEP = 300; // najviac pamätaných úsekov
+  let routeMemo = {},
+    routeBusy = false;
+  const routeWait = new Map(); // id tlačidla → úseky [[a, b]] na spočítanie
+  try {
+    routeMemo = JSON.parse(lsGet("ensafe-trasy") || "{}") || {};
+  } catch (e) {
+    routeMemo = {};
+  }
+  const routeKey = (a, b) => [a.lat, a.lng, b.lat, b.lng].map((x) => (+x).toFixed(4)).join(",");
+  const hasPos = (d) => d && d.lat != null && d.lng != null;
+  // spočítaný úsek {km, min} alebo {none: true} (Google trasu nenašiel); null = ešte nespočítaný alebo bez polohy
+  function routeGet(a, b) {
+    if (!hasPos(a) || !hasPos(b)) return null;
+    return routeMemo[routeKey(a, b)] || routeMemo[routeKey(b, a)] || null;
+  }
+  const minText = (m) => (m < 60 ? m + " min" : Math.floor(m / 60) + " h" + (m % 60 ? " " + (m % 60) + " min" : ""));
+  // text úseku: po ceste, ak je spočítaný, inak odhad vzdušnou čiarou
+  function routeText(a, b) {
+    const r = routeGet(a, b);
+    if (r && !r.none) return kmText(r.km) + " · " + minText(r.min) + " po ceste";
+    if (!hasPos(a) || !hasPos(b)) return "bez polohy – vzdialenosť nepoznám";
+    return "cca " + kmText(kmBetween(a, b)) + " vzdušnou čiarou" + (r && r.none ? " (Google trasu nenašiel)" : "");
+  }
+  // čas cesty v minútach: po ceste, inak odhad (vzdušná × 1,3 pri 60 km/h); null = bez polohy
+  function routeMin(a, b) {
+    const r = routeGet(a, b);
+    if (r && !r.none) return r.min;
+    return hasPos(a) && hasPos(b) ? Math.round(kmBetween(a, b) * 1.3) : null;
+  }
+  // úseky, ktoré ešte nie sú spočítané (a majú polohu), bez opakovania
+  function routeTodo(pairs) {
+    const seen = new Set();
+    return pairs.filter(([a, b]) => {
+      if (!hasPos(a) || !hasPos(b) || routeGet(a, b)) return false;
+      const k = routeKey(a, b);
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  }
+  // tlačidlo „Spočítať km po ceste“ pre dané úseky (prázdne, ak je všetko spočítané)
+  function routeButton(id, pairs) {
+    const todo = routeTodo(pairs);
+    if (!todo.length) return "";
+    routeWait.set(id, todo);
+    return (
+      '<button type="button" class="btn routecalc" data-routecalc="' +
+      esc(id) +
+      '"' +
+      (routeBusy ? " disabled" : "") +
+      ">" +
+      (routeBusy ? "Počítam trasu…" : "Spočítať km po ceste") +
+      "</button>"
+    );
+  }
+  async function routeCalc(id) {
+    const todo = (routeWait.get(id) || []).slice(0, ROUTE_MAX);
+    if (!todo.length || routeBusy) return;
+    routeBusy = true;
+    routeRedraw();
+    try {
+      const r = await api(
+        "trasaRoute",
+        todo.map(([a, b]) => ({ a: { lat: a.lat, lng: a.lng }, b: { lat: b.lat, lng: b.lng } })),
+      );
+      (r.legs || []).forEach((x, i) => {
+        if (x) routeMemo[routeKey(todo[i][0], todo[i][1])] = x.none ? { none: true } : { km: x.km, min: x.min };
+      });
+      const keys = Object.keys(routeMemo);
+      if (keys.length > ROUTE_KEEP) keys.slice(0, keys.length - ROUTE_KEEP).forEach((k) => delete routeMemo[k]);
+      lsSet("ensafe-trasy", JSON.stringify(routeMemo));
+      if (r.stopped) toast(r.stopped);
+    } catch (e) {
+      toast("Trasu sa nepodarilo spočítať: " + ((e && e.message) || e));
+    } finally {
+      routeBusy = false;
+      routeRedraw();
+    }
+  }
+  function routeRedraw() {
+    if (detailRow && $("detail").open) detail(detailRow);
+    else render();
+  }
+  // adresa a obec (obec len vtedy, keď ju adresa ešte neobsahuje)
+  function devAddr(d) {
+    const a = d.address || "",
+      c = d.city && a.toLocaleLowerCase("sk").indexOf(d.city.toLocaleLowerCase("sk")) < 0 ? d.city : "";
+    return [a, c].filter(Boolean).join(", ");
+  }
+  // miesto pre Google Mapy: adresa a obec zariadenia (bez adresy názov a obec)
+  function gmapsPlace(d) {
+    return [d.address ? devAddr(d) : [d.name, d.city].filter(Boolean).join(", "), "Slovensko"].join(", ");
+  }
+  // odkaz na trasu autom v Google Mapách (zastávky v poradí; Mapy ju otvoria s adresami, navigáciu spustíš tam)
+  function gmapsDir(stops) {
+    const p = stops.map(gmapsPlace),
+      u =
+        "https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=" +
+        encodeURIComponent(p[0]) +
+        "&destination=" +
+        encodeURIComponent(p[p.length - 1]);
+    return p.length > 2 ? u + "&waypoints=" + encodeURIComponent(p.slice(1, -1).join("|")) : u;
+  }
+  const gmapsLink = (stops, label) =>
+    '<a class="btn gmaps" href="' + esc(gmapsDir(stops)) + '" target="_blank" rel="noopener">' + label + "</a>";
+  // ukážky v daný deň podľa času (bez času na začiatku)
+  const dayDemos = (iso) => appointments().filter((d) => d.appointment.slice(0, 10) === iso);
+  // Plán cesty na deň: ukážka → úsek (km, čas, rezerva) → ukážka …; id = kľúč tlačidla „Spočítať“.
+  // mine = riadok zariadenia karty (zvýraznený). Rezerva = začiatok ďalšej − (začiatok + 2 h + cesta).
+  function dayRouteHtml(iso, id, mine) {
+    const xs = dayDemos(iso);
+    if (!xs.length) return "";
+    const pairs = xs.slice(1).map((d, i) => [xs[i], d]);
+    const total = { km: 0, min: 0, all: pairs.length > 0 };
+    pairs.forEach(([a, b]) => {
+      const r = routeGet(a, b);
+      if (r && !r.none) {
+        total.km += r.km;
+        total.min += r.min;
+      } else total.all = false;
+    });
+    const stop = (d, i) => {
+      const t = calTime(d.appointment);
+      return (
+        '<li class="rstop' +
+        (d.row === mine ? " mine" : "") +
+        '"><span class="rnum">' +
+        (i + 1) +
+        "</span><div><b>" +
+        (t || "bez času") +
+        "</b> " +
+        (d.row === mine ? "<strong>" + esc(d.name) + "</strong>" : nameButton(d)) +
+        "<small>" +
+        esc(devAddr(d)) +
+        (d.confirmed ? "" : " · na potvrdenie") +
+        "</small></div></li>"
+      );
+    };
+    const leg = (a, b) => {
+      const ta = calTime(a.appointment),
+        tb = calTime(b.appointment),
+        m = routeMin(a, b);
+      let gap = "";
+      if (ta && tb && m != null) {
+        const toMin = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5),
+          spare = toMin(tb) - toMin(ta) - CAL_LEN_MIN - m;
+        gap =
+          spare < 0
+            ? ' <span class="rwarn">chýba ' + minText(-spare) + "</span>"
+            : ' <span class="muted">rezerva ' + minText(spare) + "</span>";
+      }
+      return '<li class="rleg">↓ ' + esc(routeText(a, b)) + gap + "</li>";
+    };
+    return (
+      '<div class="route"><div class="routehead"><strong>Plán cesty · ' +
+      (iso === data.today ? "dnes" : dowName(iso) + " " + esc(format(iso))) +
+      "</strong><small>" +
+      xs.length +
+      (xs.length === 1 ? " ukážka" : xs.length < 5 ? " ukážky" : " ukážok") +
+      (pairs.length && total.all ? " · spolu " + kmText(total.km) + " · " + minText(total.min) + " za volantom" : "") +
+      '</small></div><ol class="routelist">' +
+      xs.map((d, i) => (i ? leg(xs[i - 1], d) : "") + stop(d, i)).join("") +
+      '</ol><div class="routeact">' +
+      routeButton(id, pairs) +
+      gmapsLink(xs.length > 1 ? xs : [xs[0]], xs.length > 1 ? "Trasa v Google Mapách" : "Ukázať v Google Mapách") +
+      "</div>" +
+      (pairs.length && !total.all
+        ? '<p class="muted">Bez spočítania je vzdialenosť vzdušnou čiarou a čas odhad (× 1,3 pri 60 km/h). Ukážka trvá 2 h.</p>'
+        : "") +
+      "</div>"
+    );
   }
   // najbližšie budúce ukážky v okruhu (okrem minulých a absolvovaných)
   function calNearNext(near) {
@@ -1883,7 +2077,8 @@
   function calCardHtml(d) {
     if (!calCardOpen) return "";
     const near = calNear(d),
-      next = calNearNext(near);
+      next = calNearNext(near),
+      own = d.appointment && d.appointment >= data.today ? d.appointment.slice(0, 10) : ""; // deň vlastnej ukážky
     // začne mesiacom vlastného budúceho termínu, inak mesiacom najbližšej ukážky v okolí
     if (!calCardMonth)
       calCardMonth = (
@@ -1918,7 +2113,8 @@
                   wd = dowName(day),
                   t = calTime(x.appointment),
                   km = near.get(x.row),
-                  s = calSuggest(x, km);
+                  road = routeGet(x, d),
+                  s = calSuggest(x, km, road);
                 return (
                   '<li><button type="button" class="link" data-calcardgo="' +
                   day.slice(0, 7) +
@@ -1930,10 +2126,19 @@
                   "</b></button> " +
                   esc(x.city || x.name) +
                   ' <span class="muted">· ' +
-                  esc(kmText(km)) +
+                  esc(
+                    road && !road.none
+                      ? kmText(road.km) + " / " + minText(road.min) + " po ceste"
+                      : kmText(km) + " vzdušnou",
+                  ) +
                   " · " +
                   esc(x.name) +
                   "</span>" +
+                  ' <a class="link" href="' +
+                  esc(gmapsDir([x, d])) +
+                  '" target="_blank" rel="noopener" title="Trasa autom z ' +
+                  esc(x.name) +
+                  ' do tohto zariadenia v Google Mapách">trasa</a>' +
                   (data.readOnly || window.PREVIEW_DATA
                     ? ""
                     : ' <button type="button" class="btn calsuggest" data-calpick="' +
@@ -1964,7 +2169,11 @@
               })
               .join("") +
             "</ul>" +
-            (next.length > 6 ? '<p class="muted">a ďalšie ' + (next.length - 6) + " neskôr</p>" : "")
+            (next.length > 6 ? '<p class="muted">a ďalšie ' + (next.length - 6) + " neskôr</p>" : "") +
+            routeButton(
+              "card",
+              next.slice(0, 6).map((x) => [x, d]),
+            )
           : '<p class="muted">V okruhu ' + calCardKm + " km nie je naplánovaná žiadna ukážka.</p>") +
       "</div>";
     return (
@@ -1977,6 +2186,7 @@
         ? '<button type="button" class="btn" data-calcardnav="0">Tento mesiac</button>'
         : "") +
       '<button type="button" class="btn" data-calcard="1">Skryť kalendár</button></div>' +
+      (own && dayDemos(own).length > 1 ? dayRouteHtml(own, "cardday", d.row) : "") +
       radius +
       '<div class="calgrid">' +
       g.cells +
@@ -2007,7 +2217,9 @@
   }
   function calView() {
     if (!calMonth) calMonth = data.today.slice(0, 7);
+    if (calDay && calDay.slice(0, 7) !== calMonth) calDay = "";
     const { cells, list, plans, y, m } = calGrid(calMonth, null);
+    const dayPlan = calDay ? dayRouteHtml(calDay, "calday") : "";
     const rows = list
       .map((d) => [d.appointment, d])
       .concat(plans.map((c) => [c.plan, null, c]))
@@ -2078,7 +2290,13 @@
       Object.keys(CAL_KINDS)
         .map((k) => '<span><i class="k-' + k + '"></i>' + CAL_KINDS[k] + "</span>")
         .join("") +
-      '</div></section><section class="panel"><div class="panelhead"><h2>Termíny – ' +
+      "</div>" +
+      (dayPlan
+        ? dayPlan
+        : list.length
+          ? '<p class="muted calhint">Klikni na číslo dňa s ukážkou – ukáže sa plán cesty (km a čas po ceste).</p>'
+          : "") +
+      '</section><section class="panel"><div class="panelhead"><h2>Termíny – ' +
       CAL_MONTHS[m - 1].toLowerCase() +
       " " +
       y +
@@ -2856,6 +3074,11 @@
       if (detailRow) detail(detailRow);
     }
     if (ds.calpick) calPick(ds.calpick, ds.caltime);
+    if (ds.routecalc) routeCalc(ds.routecalc);
+    if (ds.calday) {
+      calDay = calDay === ds.calday ? "" : ds.calday; // záložka Kalendár: plán cesty na deň
+      render();
+    }
     if (b.id === "calsyncnow") calSyncNow(true);
     if (ds.calcancel) calResolve(+ds.calcancel, "cancel", b);
     if (ds.calrestore) calResolve(+ds.calrestore, "restore", b);
@@ -6348,7 +6571,7 @@
   }
 
   /* ---------- plán výkonu a kalendár v karte klienta ----------
-     Plán = hárok Klienti R (termín) a S (poznámka); budúci plán je v Google kalendári „Výkony BOZP a OPP“
+     Plán = hárok Klienti R (termín) a S (poznámka); budúci plán je v hlavnom Google kalendári vlastníka (modrý)
      (src/Kalendar.js, obojsmerne). Kalendár v karte ukazuje ukážky EnSafe aj výkony všetkých klientov;
      klik na deň otvorí plán výkonu. Otvorenie kalendára sa pamätá (localStorage ensafe-klcal). */
   let klCalOpen = false,
@@ -6370,7 +6593,7 @@
         ? "<strong>Plánovaný výkon: " +
           esc(klPlanText(c.plan)) +
           (klPlaceById(c.planPlace) ? " – " + esc(klPlaceById(c.planPlace).place) : "") +
-          '</strong><small class="muted">v Google kalendári „Výkony BOZP a OPP“</small>'
+          '</strong><small class="muted">v Google kalendári</small>'
         : missed
           ? '<strong class="kllate">Plánovaný výkon ' +
             esc(klPlanText(missed)) +
@@ -6479,8 +6702,8 @@
       .sort((a, b) => (a[0] || "").localeCompare(b[0] || ""));
     return items.length
       ? "<strong>V ten deň už je:</strong><ul>" +
-        items.map(([t, x]) => "<li>" + (t ? "<b>" + t + "</b> " : "celý deň – ") + esc(x) + "</li>").join("") +
-        "</ul>"
+          items.map(([t, x]) => "<li>" + (t ? "<b>" + t + "</b> " : "celý deň – ") + esc(x) + "</li>").join("") +
+          "</ul>"
       : '<span class="muted">V ten deň nie je naplánovaná žiadna ukážka ani výkon.</span>';
   }
   async function klPlanSend(c, start, note, okMsg, btn) {
@@ -6939,7 +7162,12 @@
     ).join("");
     e.date.value = data.today;
     e.person.value = (last && last.person) || c.techPerson || c.person || "";
-    e.phone.value = (last && last.phone) || c.techPhone || String(c.phone || "").split(/[,;]/)[0].trim();
+    e.phone.value =
+      (last && last.phone) ||
+      c.techPhone ||
+      String(c.phone || "")
+        .split(/[,;]/)[0]
+        .trim();
     e.action.value = c.step || "";
     e.deadline.value = c.stepDue || "";
     e.planOn.checked = !!iso;
