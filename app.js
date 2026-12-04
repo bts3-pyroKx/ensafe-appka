@@ -793,9 +793,26 @@
         const n = klNext(c),
           city = c.city ? " · " + esc(c.city) : "",
           name = '<button class="name" data-klcard="' + esc(c.id) + '">' + esc(c.name) + "</button>",
-          plan = c.plan && c.plan.slice(0, 10) >= data.today ? c.plan.slice(0, 10) : "";
+          plan = c.plan && c.plan.slice(0, 10) >= data.today ? c.plan.slice(0, 10) : "",
+          // štítok vpravo v dlaždici: kedy je výkon naplánovaný (bez plánu pri výkone po termíne upozornenie)
+          side = (late) =>
+            plan
+              ? '<span class="pill kl">Naplánovaný ' +
+                (plan === data.today ? "dnes" : dowName(plan) + " " + ovShort(plan)) +
+                (calTime(c.plan) ? " · " + calTime(c.plan) : "") +
+                "</span>"
+              : late
+                ? '<span class="pill wait">Výkon nenaplánovaný</span>'
+                : "";
         if (n.group === "late")
-          out.push({ late: true, d: "", t: "", k: "kl", html: name + "<p>" + n.html + city + "</p>" });
+          out.push({
+            late: true,
+            d: "",
+            t: "",
+            k: "kl",
+            side: side(true),
+            html: name + "<p>" + n.html + city + "</p>",
+          });
         if (c.stepDue) {
           const late = c.stepDue < data.today,
             txt = "Ďalší krok: " + esc(c.step || "bez textu") + city;
@@ -804,6 +821,7 @@
             late,
             t: late ? '<span class="kllate">' + esc(format(c.stepDue)) + "</span>" : "",
             k: "kl",
+            side: side(false),
             nm: name,
             sub: txt,
             html: name + "<p>" + txt + "</p>",
@@ -824,6 +842,7 @@
             d: due,
             t: "",
             k: "kl",
+            side: side(false),
             nm: name,
             sub: (c.next ? "Úloha vo Flowii: ďalší výkon" : "Výkon podľa periodicity") + city,
             html: name + "<p>" + (c.next ? "Úloha vo Flowii: ďalší výkon" : "Výkon podľa periodicity") + city + "</p>",

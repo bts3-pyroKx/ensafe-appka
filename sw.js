@@ -1,7 +1,7 @@
 /* Service worker appky: kostra (stránka, skript, štýly, ikony) je uložená v zariadení, takže sa appka otvorí aj
-   bez signálu. Dáta dashboardu tu nie sú – tie rieši appka sama. 6d45a8357b dopĺňa tools/build-pwa.js; nová zostava
+   bez signálu. Dáta dashboardu tu nie sú – tie rieši appka sama. 4482a15944 dopĺňa tools/build-pwa.js; nová zostava
    = nový súbor = prehliadač ponúkne aktualizáciu. */
-const BUILD = "6d45a8357b";
+const BUILD = "4482a15944";
 const CACHE = "ensafe-kostra-" + BUILD;
 const FONTS = "ensafe-pisma";
 const SHELL = ["./", "config.js", "app.js", "appka.js", "fronta.js", "leaflet.js", "leaflet.css", "styles.css", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
