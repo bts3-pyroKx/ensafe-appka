@@ -1,13 +1,17 @@
 /* Service worker appky: kostra (stránka, skript, štýly, ikony) je uložená v zariadení, takže sa appka otvorí aj
-   bez signálu. Dáta dashboardu tu nie sú – tie rieši appka sama. 4482a15944 dopĺňa tools/build-pwa.js; nová zostava
+   bez signálu. Dáta dashboardu tu nie sú – tie rieši appka sama. b82bb8aad5 dopĺňa tools/build-pwa.js; nová zostava
    = nový súbor = prehliadač ponúkne aktualizáciu. */
-const BUILD = "4482a15944";
+const BUILD = "b82bb8aad5";
 const CACHE = "ensafe-kostra-" + BUILD;
 const FONTS = "ensafe-pisma";
 const SHELL = ["./", "config.js", "app.js", "appka.js", "fronta.js", "leaflet.js", "leaflet.css", "styles.css", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));
+  // cache: "reload" = súbory priamo zo servera, nie z HTTP cache prehliadača (inak by sa nová zostava mohla uložiť
+  // so starými súbormi a stará verzia by „uviazla“)
+  event.waitUntil(
+    caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))),
+  );
 });
 self.addEventListener("activate", (event) => {
   event.waitUntil(

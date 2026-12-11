@@ -38,36 +38,45 @@
   function pill(label, kind = "") {
     return '<span class="pill ' + kind + '">' + esc(label) + "</span>";
   }
-  // [pozadie, text, plná farba pre grafy a mapu]
-  const STATUS_COLORS = {
-    // jemné tóny (dizajn manuál: biela základ, modrá nesie značku, výrazné farby len striedmo);
-    // každý stav má vlastnú farbu – sivá sa nepoužíva, aby žiadny štítok nepôsobil ako bez farby
-    Neoslovené: ["#e2e8f0", "#1e3a5f", "#5b7899"],
-    Oslovené: ["#e7f0f8", "#0b65b3", "#6fa3d6"],
-    "Stav neoverený": ["#f3ead9", "#6b4f1d", "#a8834a"],
-    Nezdvihli: ["#fdf0e6", "#9a4a0b", "#e58a3c"],
-    "Ozvať sa neskôr": ["#fff6db", "#7a5b00", "#e3b53c"],
-    "Zaslať katalóg": ["#e3f4f5", "#0b6e78", "#3fa4ae"],
-    "Má záujem": ["#dcebfa", "#0b4f8c", "#0b65b3"],
-    "Dohodnúť stretnutie": ["#f5e8f2", "#8a2d74", "#b85aa2"],
-    "Termín dohodnutý": ["#ede8f8", "#5a35a0", "#7b5bc4"],
-    "Dohodnuté stretnutie": ["#ede8f8", "#5a35a0", "#7b5bc4"],
-    "Ukážka absolvovaná": ["#e3f3ea", "#1b6b45", "#2e9a62"],
-    "Návšteva absolvovaná": ["#eef6df", "#4a6614", "#8db43c"],
-    "Čaká na školenie": ["#e0f2ee", "#0d5c4f", "#2a9d8a"],
-    "Školenie absolvované": ["#d9efe0", "#11602f", "#119039"],
-    Uzavreté: ["#dcefe5", "#0e4d36", "#16704c"],
-    "Nemá záujem": ["#fcede8", "#b3300d", "#da3c11"],
+  // Stavy zariadení podľa toho, kto je na ťahu (rozhodnutie vlastníka 11. 12. 2026, variant B):
+  // plná jantárová = konám ja (úloha), plná modrá = termín v kalendári, jemná modrá = rozbehnuté (volať znova),
+  // jemná zelená = hotovo, sivé = mimo hry. Oranžovočervená ostáva len pre „po termíne“.
+  // Triedy st-* sú v Styles.html, plná farba (pre mapu a legendu) zodpovedá farbe skupiny.
+  const STATUS_PHASE = {
+    Neoslovené: "idle",
+    "Stav neoverený": "idle",
+    "Nemá záujem": "lost",
+    Oslovené: "contact",
+    Nezdvihli: "contact",
+    "Ozvať sa neskôr": "contact",
+    "Zaslať katalóg": "act",
+    "Má záujem": "act",
+    "Dohodnúť stretnutie": "act",
+    "Termín dohodnutý": "booked",
+    "Dohodnuté stretnutie": "booked",
+    "Čaká na školenie": "booked",
+    "Ukážka absolvovaná": "done",
+    "Návšteva absolvovaná": "done",
+    "Školenie absolvované": "done",
+    Uzavreté: "done",
   };
-  const statusColor = (s) => STATUS_COLORS[s] || ["#e7f0f8", "#0b65b3", "#6fa3d6"];
+  // [názov skupiny, plná farba pre mapu a legendu]
+  const PHASES = {
+    act: ["Na mne – konať", "#f2a51a"],
+    booked: ["Termín v kalendári", "#0b65b3"],
+    contact: ["Rozbehnuté – volať znova", "#6fa3d6"],
+    done: ["Hotovo", "#7cc49b"],
+    idle: ["Neoslovené", "#9aa4b2"],
+    lost: ["Bez záujmu", "#c3c9d2"],
+  };
+  const statusPhase = (s) => STATUS_PHASE[s] || "contact";
+  const statusColor = (s) => ["", "", PHASES[statusPhase(s)][1]];
   function status(d, noOrder) {
-    const c = statusColor(d.status);
     return (
-      '<span class="pill" style="background:' +
-      c[0] +
-      ";color:" +
-      c[1] +
-      (c[0] === "#ffffff" ? ";border:1px dashed " + c[2] : "") +
+      '<span class="pill st-' +
+      statusPhase(d.status) +
+      '" title="' +
+      PHASES[statusPhase(d.status)][0] +
       '">' +
       esc(d.status) +
       "</span>" +
@@ -106,6 +115,18 @@
       }
     }, 6500);
   }
+  // Nečakaná chyba v skripte (napr. v obsluhe kliknutia) by inak ostala tichá – klik by „nič neurobil“.
+  // Hlásenie najviac raz za 10 s, aby sa pri opakovanej chybe nezahltila obrazovka.
+  let crashAt = 0;
+  function crashToast(err) {
+    console.error(err);
+    if (Date.now() - crashAt < 10000 || !$("toast")) return;
+    crashAt = Date.now();
+    const m = String((err && err.message) || err || "").slice(0, 120);
+    toast("Niečo sa nepodarilo" + (m ? " (" + m + ")" : "") + ". Skús to znova, prípadne obnov stránku.");
+  }
+  window.addEventListener("error", (e) => e.error && crashToast(e.error));
+  window.addEventListener("unhandledrejection", (e) => crashToast(e.reason));
   // V appke (mimo Apps Scriptu) idú volania cez window.APPKA (pwa/appka.js), v dashboarde cez google.script.run.
   function api(name, ...args) {
     if (window.APPKA) return window.APPKA.call(name, args);
@@ -658,15 +679,10 @@
       "</div>"
     );
   }
-  const CAT_COLORS = {
-    "Po termíne": ["#fcede8", "#da3c11"],
-    Dnes: ["#e7f0f8", "#0b65b3"],
-    Naplánované: ["#f3f5f8", "#4b5563"],
-    "Bez termínu": ["#f3f5f8", "#4b5563"],
-  };
+  // kategória termínu → stav dizajn systému (problém len po termíne)
+  const CAT_KIND = { "Po termíne": "danger", Dnes: "", Naplánované: "neutral", "Bez termínu": "neutral" };
   function catPill(c) {
-    const k = CAT_COLORS[c] || CAT_COLORS["Bez termínu"];
-    return '<span class="pill" style="background:' + k[0] + ";color:" + k[1] + '">' + esc(c) + "</span>";
+    return pill(c, c in CAT_KIND ? CAT_KIND[c] : "neutral");
   }
   const MISSING = '<span class="pill warn">Ďalší krok nevyplnený</span>';
   function checkBtn(d) {
@@ -691,7 +707,6 @@
             '</span><div class="bar"><i style="width:' +
             (n / max) * 100 +
             "%" +
-            (key === "status" ? ";background:" + statusColor(name)[2] : "") +
             '"></i></div><strong>' +
             n +
             "</strong></div>",
@@ -774,7 +789,6 @@
           late,
           t: late ? '<span class="kllate">' + esc(format(d.deadline)) + "</span>" : "",
           k: "task",
-          bar: statusColor(d.status)[2], // pás vľavo vo farbe stavu (ako v Úlohách)
           side: status(d, true),
           check: checkBtn(d),
           nm: name(d),
@@ -857,7 +871,6 @@
       x.k +
       (x.late ? " ag-late" : "") +
       '"' +
-      (x.bar ? ' style="border-left-color:' + x.bar + '"' : "") +
       '><div class="agline">' +
       (x.check || "") +
       "<div>" +
@@ -1160,12 +1173,13 @@
     done: "Doručené",
     off: "Zrušené",
   };
-  const SHIP_COLORS = {
-    "Na ceste": ["#fff6db", "#7a5b00"],
-    "Na sklade": ["#e3f3ea", "#1b6b45"],
-    "Poslané zákazníkovi": ["#e7f0f8", "#0b65b3"],
-    Doručené: ["#f3f5f8", "#4b5563"],
-    Zrušené: ["#f3f5f8", "#4b5563"],
+  // stav zásielky → stav dizajn systému (pozor, v poriadku, info, neutrálny)
+  const SHIP_KIND = {
+    "Na ceste": "warn",
+    "Na sklade": "success",
+    "Poslané zákazníkovi": "",
+    Doručené: "neutral",
+    Zrušené: "neutral",
   };
   // dopravcovia na výber (rovnaký zoznam ako SHIP.carriers na serveri, podľa ktorého sa rozpoznávajú v maile)
   const SHIP_CARRIERS = [
@@ -1202,8 +1216,7 @@
   const shipInStock = (d) => shipsOf(d).some((s) => s.status === SHIP.stock);
   const shipCanEdit = () => !data.readOnly && !window.APPKA; // priradenie, pridanie a pošta sú len v dashboarde
   function shipPill(st) {
-    const c = SHIP_COLORS[st] || SHIP_COLORS[SHIP.onWay];
-    return '<span class="pill" style="background:' + c[0] + ";color:" + c[1] + '">' + esc(st) + "</span>";
+    return pill(st, st in SHIP_KIND ? SHIP_KIND[st] : SHIP_KIND[SHIP.onWay]);
   }
   function shipNo(s) {
     if (!s.no) return "bez čísla";
@@ -1490,7 +1503,11 @@
         '<div id="shiplist" class="shiplist"></div></div><div class="error" id="shiperror" hidden></div>' +
         '<div class="formfoot"><button class="btn primary" id="shipsave">Uložiť</button></div></form>';
       document.body.append(dlg);
-      $("shipsearch").addEventListener("input", shipListPaint);
+      let shipTimer = 0;
+      $("shipsearch").addEventListener("input", () => {
+        clearTimeout(shipTimer);
+        shipTimer = setTimeout(shipListPaint, 200);
+      });
       $("shiplist").addEventListener("change", (e) => {
         const r = +e.target.dataset.pick;
         if (!r || !shipDlg) return;
@@ -2810,6 +2827,7 @@
         if (el) keep[id] = el.type === "checkbox" ? el.checked : el.value;
       });
     lastRendered = view;
+    navMark();
     const titles = {
       overview: "Pracovný prehľad",
       mailing: "Mailing s katalógom",
@@ -2834,11 +2852,17 @@
     if (g !== "overview") LAST[g] = view;
     $("title").textContent = titles[view];
     document.body.classList.toggle("klmode", g === "clients"); // pri klientoch sa skryjú tlačidlá zápisov EnSafe
-    document.querySelectorAll(".nav").forEach((b) => {
+    document.querySelectorAll(".nav[data-group]").forEach((b) => {
       const on = b.dataset.group === g;
       b.classList.toggle("active", on);
       b.setAttribute("aria-current", on ? "page" : "false");
     });
+    // mobil: zavrieť ponuku „Viac“ a zvýrazniť ju, keď je vybraná časť z nej
+    document.body.classList.remove("navopen");
+    if ($("navmore")) {
+      $("navmore").setAttribute("aria-expanded", "false");
+      $("navmore").classList.toggle("active", !!document.querySelector(".nav.extra.active"));
+    }
     $("content").innerHTML =
       view === "overview"
         ? overview()
@@ -3047,6 +3071,16 @@
   );
   document.addEventListener("click", (e) => {
     const b = e.target.closest("button");
+    // mobil: „Viac“ v spodnej lište otvorí ostatné časti; výber časti alebo klik mimo ponuku zavrie
+    if (b && b.id === "navmore") {
+      const open = document.body.classList.toggle("navopen");
+      b.setAttribute("aria-expanded", String(open));
+      return;
+    }
+    if (document.body.classList.contains("navopen") && !e.target.closest(".sidebar")) {
+      document.body.classList.remove("navopen");
+      $("navmore").setAttribute("aria-expanded", "false");
+    }
     if (!b) return;
     if (b.dataset.ovday && data) {
       ovDay = ovDay === b.dataset.ovday ? "" : b.dataset.ovday; // Týždeň v Prehľade: rozbaliť/zbaliť deň
@@ -3173,6 +3207,24 @@
       if (r && byRow.has(r) && !document.querySelector("dialog[open]")) detail(r);
     }),
   );
+  // Tlačidlo Späť (Android, prehliadač): každá zmena záložky je krok v histórii, Späť vráti predchádzajúcu záložku
+  // namiesto zatvorenia appky. Len v appke – v dashboarde je stránka v rámci Apps Scriptu a história patrí jemu.
+  var navView = ""; // var: render() môže bežať skôr, než sa sem skript dostane
+  function navMark() {
+    if (!window.APPKA || navView === view) return;
+    try {
+      if (navView) history.pushState({ view }, "");
+      else history.replaceState({ view }, "");
+    } catch (e) {}
+    navView = view;
+  }
+  window.addEventListener("popstate", (e) => {
+    const v = e.state && e.state.view;
+    if (!window.APPKA || !v || !data || v === view) return;
+    navView = v; // tento krok už v histórii je
+    view = v;
+    render();
+  });
   // Písanie do vyhľadávania prekreslí tabuľku až po krátkej pauze (150 ms); výber vo filtroch hneď.
   let searchTimer = 0;
   $("content").addEventListener("input", (e) => {
@@ -4563,10 +4615,14 @@
     $("mappick").value = mapSel || "";
     mapSide(list, sel);
     const counts = new Map();
-    shown.forEach((d) => counts.set(d.status, (counts.get(d.status) || 0) + 1));
-    $("maplegend").innerHTML = [...counts]
-      .sort((a, b) => b[1] - a[1])
-      .map(([s, n]) => '<span><i style="background:' + statusColor(s)[2] + '"></i>' + esc(s) + " (" + n + ")</span>")
+    shown.forEach((d) => counts.set(statusPhase(d.status), (counts.get(statusPhase(d.status)) || 0) + 1));
+    // legenda mapy po fázach (body majú farbu fázy, nie každého stavu zvlášť)
+    $("maplegend").innerHTML = Object.keys(PHASES)
+      .filter((k) => counts.has(k))
+      .map(
+        (k) =>
+          '<span><i style="background:' + PHASES[k][1] + '"></i>' + PHASES[k][0] + " (" + counts.get(k) + ")</span>",
+      )
       .join("");
     const stockN = shown.filter(shipInStock).length;
     if (stockN)
@@ -8123,10 +8179,15 @@
       }
     }
   });
+  let klSearchTimer = 0;
   document.addEventListener("input", (e) => {
     if (e.target.id === "klsearch") {
+      // prekresliť až po krátkej pauze v písaní (na telefóne sa inak zoznam seká pri každom písmene)
       klQuery = e.target.value;
-      if ($("kllist")) $("kllist").innerHTML = klListHtml();
+      clearTimeout(klSearchTimer);
+      klSearchTimer = setTimeout(() => {
+        if ($("kllist")) $("kllist").innerHTML = klListHtml();
+      }, 200);
     } else if (e.target.classList && e.target.classList.contains("kltype")) {
       klTrainSync();
     } else if (e.target.closest && e.target.closest("#klplanform")) {

@@ -1,26 +1,62 @@
 
-  /* Vizuál podľa Dizajn manuálu PyroKomplex v2.0:
-     biela je základ (70 %), modrá #0B65B3 pre väčšie plochy a akcie (15 %), tmavomodrá #091D3A len na text a tenké
-     línie (10 %), oranžovočervená #DA3C11 iba ako jediný akcent (po termíne, chyba). Písmo Manrope, záložné Arial.
-     Medzery v násobkoch 8 px. */
+  /* Vizuál podľa dizajn systému PyroKomplex (režim aplikácie pk-app, december 2026), ktorý vychádza z dizajn
+     manuálu v2.0: svetlý podklad (surface) a biele karty, modrá nesie značku a akcie, tmavomodrá text,
+     oranžovočervená len ako signál problému (po termíne, chyba). Stav vždy ikona + slovo + farba (ok, pozor,
+     problém, info, neutrálny). Písmo Manrope v 6 veľkostiach (32/24/18/16/14/13 px), medzery v násobkoch 8 px,
+     bez farebných pruhov na okraji kariet, bez gradientov. Zelená EnSafe len pri ukážkach a prepínači EnSafe. */
   :root {
-    --blue: #0b65b3;
-    --blue-dark: #09528f;
-    --navy: #091d3a;
-    --accent: #da3c11;
+    /* tokeny dizajn systému (svetlá téma) */
+    --brand: #0b65b3;
+    --brand-solid: #0b65b3;
+    --brand-soft: #eaf2fb;
+    --brand-tint: #e7f0f8;
+    --accent-text: #c9370f;
     --ink: #091d3a;
     --muted: #4b5563;
-    --surface: #f3f5f8;
-    --tone: #e7f0f8;
-    --line: #d5dae1;
-    --bg: #ffffff;
-    --accent-tint: #fcede8;
-    --ok: #1b6b45;
-    --ok-tint: #e3f3ea;
-    --radius: 8px;
+    --on-brand: #ffffff;
+    --paper: #ffffff;
+    --surface: #f6f8fb;
+    --surface-light: #f3f5f8;
+    --line: #e3e8ef;
+    --line-strong: #d5dae1;
+    --line-input: #8a94a6;
+    --focus: #0b65b3;
+    --status-ok: #1b7a4b;
+    --status-ok-soft: #e8f5ee;
+    --status-warn: #9a5b00;
+    --status-warn-soft: #fff4e0;
+    --status-bad: #c9370f;
+    --status-bad-soft: #fdede8;
+    --status-info: #0b65b3;
+    --status-info-soft: #eaf2fb;
+    --watermark: #091d3a;
+    --watermark-opacity: 0.055;
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 16px;
+    --radius-pill: 999px;
+    --shadow-1: 0 1px 2px rgba(9, 29, 58, 0.06);
+    --shadow-2: 0 10px 30px -12px rgba(11, 101, 179, 0.28);
+    /* zelená EnSafe – len ukážky v kalendári a prepínač EnSafe (rozhodnutie vlastníka) */
+    --ensafe: #119039;
+    --ensafe-soft: #e2f3e7;
+    --ensafe-ink: #0b5e25;
+    /* skupina „na mne – konať“: jantárová plocha s tmavým textom (8,2 : 1), rozhodnutie vlastníka 11. 12. 2026 */
+    --phase-act: #f2a51a;
+    /* staršie mená používané v štýloch a v App.html – mapované na tokeny systému */
+    --blue: var(--brand);
+    --blue-dark: #09528f;
+    --navy: var(--ink);
+    --accent: #da3c11;
+    --tone: var(--brand-soft);
+    --bg: var(--paper);
+    --accent-tint: var(--status-bad-soft);
+    --ok: var(--status-ok);
+    --ok-tint: var(--status-ok-soft);
+    --radius: var(--radius-md);
     font-family: Manrope, Arial, Helvetica, sans-serif;
     color: var(--ink);
-    font-size: 15px;
+    font-size: 16px;
     line-height: 1.5;
   }
   * {
@@ -2484,13 +2520,994 @@
       padding: 16px;
     }
   }
+  /* =====================================================================================================
+     DIZAJN SYSTÉM PYROKOMPLEX – vrstva aplikácie (pk-app). Prekrýva staršie pravidlá vyššie rovnakými
+     selektormi; tokeny sú v :root. Zdroj: artefakt „Pyrokomplex – dizajn systém“ (README, tokens.json,
+     components/bundle.css). Zmena vzhľadu = najprv token, až potom pravidlo.
+     ===================================================================================================== */
+  body {
+    background: var(--surface);
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  /* vodoznak: len symbol loga, tmavomodrý, krytie 5,5 %, vpravo dole, raz na obrazovku (manuál 4.2) */
+  body::after {
+    content: "";
+    position: fixed;
+    z-index: 0;
+    pointer-events: none;
+    right: -40px;
+    bottom: -56px;
+    width: clamp(200px, 24vw, 380px);
+    aspect-ratio: 174.4 / 222.11;
+    background: var(--watermark);
+    opacity: var(--watermark-opacity);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='174.40' height='222.11' viewBox='0 0 174.40 222.11'%3E %3Cg transform='translate%28-2.676 -2.632%29 scale%281%29'%3E%3Cpath fill='%23DA3C11' fill-rule='evenodd' d='M 45.898438 77.699219 L 84.601562 6.601562 C 87.601562 2 91.398438 1.398438 96 4.800781 L 172.5 63 C 177.5 66.199219 178.398438 70.601562 175.199219 76.199219 L 140.101562 141.300781 C 137.5 146.101562 134.199219 147.398438 130.199219 145.199219 C 124 142.199219 122.101562 138.5 124.5 134.101562 L 156 72.898438 L 96.300781 27.601562 L 78.601562 55.5 L 88.800781 63.601562 Z M 45.898438 77.699219 '/%3E%3C/g%3E %3Cg transform='translate%28-2.676 -2.632%29 scale%281%29'%3E%3Cpath fill='%230B65B3' fill-rule='evenodd' d='M 46.800781 82.800781 C 51.800781 80.601562 55.101562 82.300781 56.699219 87.898438 C 57.898438 91.300781 56.898438 95.699219 53.699219 101.101562 L 25.800781 153.601562 L 87 200.699219 L 102 171.601562 L 91.5 163.5 L 135 149.398438 L 97.199219 219 C 94 225 89.800781 226.300781 84.601562 222.898438 L 6.601562 163.199219 C 2.199219 160.199219 1.5 155.800781 4.5 150 L 41.101562 84.898438 Z M 46.800781 82.800781 '/%3E%3C/g%3E %3C/svg%3E ")
+      center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='174.40' height='222.11' viewBox='0 0 174.40 222.11'%3E %3Cg transform='translate%28-2.676 -2.632%29 scale%281%29'%3E%3Cpath fill='%23DA3C11' fill-rule='evenodd' d='M 45.898438 77.699219 L 84.601562 6.601562 C 87.601562 2 91.398438 1.398438 96 4.800781 L 172.5 63 C 177.5 66.199219 178.398438 70.601562 175.199219 76.199219 L 140.101562 141.300781 C 137.5 146.101562 134.199219 147.398438 130.199219 145.199219 C 124 142.199219 122.101562 138.5 124.5 134.101562 L 156 72.898438 L 96.300781 27.601562 L 78.601562 55.5 L 88.800781 63.601562 Z M 45.898438 77.699219 '/%3E%3C/g%3E %3Cg transform='translate%28-2.676 -2.632%29 scale%281%29'%3E%3Cpath fill='%230B65B3' fill-rule='evenodd' d='M 46.800781 82.800781 C 51.800781 80.601562 55.101562 82.300781 56.699219 87.898438 C 57.898438 91.300781 56.898438 95.699219 53.699219 101.101562 L 25.800781 153.601562 L 87 200.699219 L 102 171.601562 L 91.5 163.5 L 135 149.398438 L 97.199219 219 C 94 225 89.800781 226.300781 84.601562 222.898438 L 6.601562 163.199219 C 2.199219 160.199219 1.5 155.800781 4.5 150 L 41.101562 84.898438 Z M 46.800781 82.800781 '/%3E%3C/g%3E %3C/svg%3E ")
+      center / contain no-repeat;
+  }
+  .shell {
+    position: relative;
+    z-index: 1;
+  }
+
+  /* bočný panel a hlavička obrazovky */
+  .sidebar {
+    background: var(--paper);
+    border-right-color: var(--line);
+  }
+  .brand {
+    border-bottom: 1.5px solid var(--brand);
+  }
+  .brand span {
+    font-size: 13px;
+    letter-spacing: 0.04em;
+  }
+  .nav {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border-left: 0;
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+    font-size: 16px;
+  }
+  .nav .ico {
+    width: 22px;
+    height: 22px;
+    vertical-align: 0;
+  }
+  .nav.active {
+    background: var(--brand-soft);
+    color: var(--brand);
+  }
+  .navmore {
+    display: none;
+  }
+  .source,
+  .devices {
+    font-size: 14px;
+  }
+  .motto {
+    font-size: 13px;
+  }
+  .top {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+  .top h1 {
+    font-size: clamp(26px, 3.4vw, 32px);
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+  }
+  .sub {
+    font-size: 14px;
+  }
+  #loaded.offline {
+    color: var(--status-warn);
+  }
+
+  /* tlačidlá: zaoblené, min. 44 px, sekundárne biele s obrysom line-input, hlavné modré (1× na obrazovku) */
+  .btn {
+    min-height: 44px;
+    padding: 0 20px;
+    border: 1px solid var(--line-input);
+    border-radius: var(--radius-pill);
+    background: var(--paper);
+    font-weight: 700;
+    font-size: 14px;
+  }
+  .btn:hover {
+    border-color: var(--brand);
+    color: var(--brand);
+  }
+  .primary,
+  .btn.primary {
+    background: var(--brand-solid);
+    border-color: var(--brand-solid);
+    color: var(--on-brand);
+  }
+  .primary:hover,
+  .btn.primary:hover {
+    background: var(--blue-dark);
+    border-color: var(--blue-dark);
+    color: var(--on-brand);
+  }
+  /* kompaktné tlačidlá v hlavičkách panelov a riadkoch zoznamov */
+  .panelhead .btn,
+  .quick .btn,
+  .shipbar .btn,
+  .shipact .btn,
+  .shipline .btn,
+  .quoteline .btn,
+  .calradius .btn,
+  .calnear .calsuggest,
+  .icolist li .btn {
+    min-height: 36px;
+    padding: 0 14px;
+    font-size: 14px;
+  }
+  #klcallres .btn.on,
+  .kltraintpl .btn.on,
+  .calradius .btn.on {
+    background: var(--brand-solid);
+    border-color: var(--brand-solid);
+    color: var(--on-brand);
+  }
+  .klmarks .btn.klon {
+    background: var(--status-ok-soft);
+    border-color: var(--status-ok);
+    color: var(--status-ok);
+  }
+
+  /* oznámenia: zvýraznený box bez farebného pruhu na okraji */
+  .banner {
+    border-left: 0;
+    border-radius: var(--radius-lg);
+    background: var(--brand-tint);
+    padding: 16px 20px;
+  }
+  .error {
+    border: 1px solid var(--status-bad);
+    border-left-width: 1px;
+    border-radius: var(--radius-sm);
+    background: var(--status-bad-soft);
+    color: var(--status-bad);
+    font-weight: 600;
+  }
+  .toast {
+    border-radius: var(--radius-sm);
+    background: var(--ink);
+    box-shadow: var(--shadow-2);
+  }
+  small.late,
+  .rwarn {
+    color: var(--status-bad);
+  }
+
+  /* karty a panely: biele na svetlom podklade, rohy 16 px, jemný obrys */
+  .panel {
+    background: var(--paper);
+    border-color: var(--line);
+    border-radius: var(--radius-lg);
+  }
+  .panelhead {
+    padding: 16px 24px;
+  }
+  h2 {
+    font-size: 18px;
+    font-weight: 700;
+  }
+  .empty {
+    color: var(--muted);
+  }
+  details.more {
+    background: var(--paper);
+    border-color: var(--line);
+    border-radius: var(--radius-md);
+  }
+  details.more summary {
+    font-weight: 700;
+    color: var(--brand);
+  }
+
+  /* KPI dlaždice: popis nad číslom, číslo 32 px, farebná len dlaždica s problémom */
+  .metrics {
+    gap: 12px;
+  }
+  .metric,
+  .ovmetrics .metric,
+  .ovmetrics .metric.hero,
+  .ovmetrics .metric.accent {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 16px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+  }
+  .metric span {
+    order: -1;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .metric strong,
+  .ovmetrics .metric strong,
+  .ovmetrics .metric.hero strong,
+  .ovmetrics .metric.accent strong {
+    margin: 0;
+    font-size: 32px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+  .ovmetrics .metric.hero span {
+    color: var(--muted);
+  }
+  .metric small {
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .mbar {
+    margin-top: 8px;
+    background: var(--brand-soft);
+  }
+  .mbar i {
+    background: var(--brand);
+  }
+  .ovnote {
+    font-size: 14px;
+  }
+  /* tri čísla v Na rade: po termíne ako jediná farebná (problém) */
+  .ovnum strong {
+    font-size: 24px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+  .ovnum.today strong,
+  .ovnum.week strong {
+    color: var(--ink);
+  }
+  .ovnum.today {
+    background: var(--brand-soft);
+  }
+  .ovnum.late {
+    background: var(--status-bad-soft);
+  }
+  .ovnum.late strong {
+    color: var(--status-bad);
+  }
+  /* prepínač EnSafe | BOZP a OPP: EnSafe v zelenej EnSafe, BOZP a OPP v modrej */
+  .tabs.ovswitch {
+    background: var(--paper);
+    border: 1px solid var(--line);
+    padding: 4px;
+  }
+  .ovswitch .tab {
+    min-height: 36px;
+    font-size: 14px;
+  }
+  .ovswitch .tab.active {
+    background: var(--brand-solid);
+    color: var(--on-brand);
+    box-shadow: none;
+  }
+  .ovswitch .tab.active[data-ovtab="ensafe"] {
+    background: var(--ensafe);
+  }
+
+  /* Na rade a zoznamy: bez farebných pruhov, problém ukazuje štítok stavu */
+  .agday,
+  .agday.late,
+  .agday.today {
+    font-size: 13px;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .agday.late {
+    background: var(--status-bad-soft);
+    color: var(--status-bad);
+  }
+  .agday.today {
+    background: var(--brand-soft);
+    color: var(--brand);
+  }
+  .list .item.ag-demo,
+  .list .item.ag-kl,
+  .list .item.ag-task,
+  .list .item.ag-ship {
+    border-left: 0;
+    padding-left: 0;
+    border-radius: 0;
+  }
+  .list .item.ag-late {
+    background: none;
+  }
+  .ovnotes .link {
+    background: var(--brand-soft);
+    color: var(--brand);
+  }
+  .ovnotes .link:hover {
+    background: var(--brand-tint);
+  }
+  .item .name {
+    font-size: 16px;
+  }
+  .item p {
+    font-size: 14px;
+  }
+  .date {
+    font-size: 14px;
+  }
+  /* odškrtnutie úlohy: okrúhle políčko 28 px (pk-cb) */
+  .check {
+    width: 28px;
+    height: 28px;
+    margin-top: 0;
+    border: 2px solid var(--brand);
+    border-radius: 50%;
+    background: var(--paper);
+  }
+  .check:hover {
+    border-color: var(--brand);
+    background: var(--brand-soft);
+  }
+  /* Týždeň v Prehľade */
+  .ovday {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--paper);
+  }
+  .ovday span {
+    font-size: 13px;
+  }
+  .ovday strong {
+    color: var(--ink);
+  }
+  .ovday.today {
+    background: var(--brand-solid);
+    border-color: var(--brand-solid);
+  }
+  .ovday.we {
+    background: var(--surface);
+    border-color: var(--line);
+  }
+  .ovday.free strong {
+    color: var(--line-input);
+  }
+  .ovday.sel {
+    outline: 2px solid var(--brand);
+  }
+  .ovday.today.sel {
+    outline-color: var(--ink);
+  }
+  .ovdots em {
+    font-size: 13px;
+  }
+  .ovdot.k-demo,
+  .ovdot.ok {
+    background: var(--ensafe);
+  }
+  .ovdot.wait {
+    background: var(--status-warn);
+  }
+  .ovline,
+  .ovline.k-demo {
+    border-left: 0;
+    padding-left: 0;
+  }
+  .ovline .ovwhen {
+    font-size: 14px;
+  }
+
+  /* štítky stavu (pk-status): ikona + slovo + farba; info modrý, ok zelený, pozor jantárový, problém
+     oranžovočervený, neutrálny sivý bez ikony */
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 10px;
+    border-radius: var(--radius-pill);
+    background: var(--status-info-soft);
+    color: var(--status-info);
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.5;
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+  .pill::before {
+    content: "";
+    flex: none;
+    width: 14px;
+    height: 14px;
+    background: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v6M12 7.5v.5'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v6M12 7.5v.5'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
+  .pill.ok,
+  .pill.success {
+    background: var(--status-ok-soft);
+    color: var(--status-ok);
+  }
+  .pill.ok::before,
+  .pill.success::before {
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E");
+  }
+  .pill.warn,
+  .pill.wait {
+    background: var(--status-warn-soft);
+    color: var(--status-warn);
+  }
+  .pill.warn::before,
+  .pill.wait::before {
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4l9 16H3z'/%3E%3Cpath d='M12 10v4M12 17v.5'/%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4l9 16H3z'/%3E%3Cpath d='M12 10v4M12 17v.5'/%3E%3C/svg%3E");
+  }
+  .pill.danger {
+    background: var(--status-bad-soft);
+    color: var(--status-bad);
+  }
+  .pill.danger::before {
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v6M12 16.5v.5'/%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v6M12 16.5v.5'/%3E%3C/svg%3E");
+  }
+  .pill.kl {
+    background: var(--status-info-soft);
+    color: var(--status-info);
+  }
+  .pill.neutral {
+    background: var(--surface-light);
+    color: var(--muted);
+  }
+  .pill.neutral::before {
+    display: none;
+  }
+
+  /* stavy zariadení podľa toho, kto je na ťahu (STATUS_PHASE v App.html): plná farba = treba konať */
+  .pill.st-idle {
+    background: var(--paper);
+    color: var(--muted);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+    font-weight: 600;
+  }
+  .pill.st-idle::before {
+    display: none;
+  }
+  .pill.st-lost {
+    background: var(--surface-light);
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .pill.st-lost::before {
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E");
+  }
+  .pill.st-contact {
+    background: var(--brand-soft);
+    color: var(--brand);
+  }
+  .pill.st-contact::before {
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2'/%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2'/%3E%3C/svg%3E");
+  }
+  .pill.st-act {
+    background: var(--phase-act);
+    color: var(--ink);
+  }
+  .pill.st-act::before {
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h13M13 6l6 6-6 6'/%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h13M13 6l6 6-6 6'/%3E%3C/svg%3E");
+  }
+  .pill.st-booked {
+    background: var(--brand-solid);
+    color: var(--on-brand);
+  }
+  .pill.st-booked::before {
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5h16v16H4zM4 10h16M8 3v4M16 3v4'/%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5h16v16H4zM4 10h16M8 3v4M16 3v4'/%3E%3C/svg%3E");
+  }
+  .pill.st-done {
+    background: var(--status-ok-soft);
+    color: var(--status-ok);
+  }
+  .pill.st-done::before {
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E");
+  }
+
+  /* tabuľky (pk-dtable): hlavička 13 px bez verzálok na svetlej ploche, prilepená hore, riadky tenké linky */
+  th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--surface);
+    font-size: 13px;
+    letter-spacing: 0;
+    text-transform: none;
+    border-bottom: 1px solid var(--line);
+    padding: 10px 16px;
+  }
+  table {
+    font-size: 16px;
+  }
+  td {
+    padding: 12px 16px;
+  }
+  tbody tr:hover td {
+    background: var(--brand-soft);
+  }
+  .sorth.on {
+    color: var(--ink);
+  }
+  td small {
+    font-size: 14px;
+  }
+  td .link {
+    font-size: 16px;
+  }
+  .detailgrid h3,
+  .nextstep span {
+    font-size: 13px;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  /* polia formulára (pk-field): 44 px, písmo 16 px (mobil nezoomuje), obrys line-input, modrý focus */
+  .field {
+    font-size: 14px;
+  }
+  .field input,
+  .field select,
+  .field textarea,
+  .kldef input,
+  .kldef textarea {
+    min-height: 44px;
+    padding: 10px 12px;
+    border: 1px solid var(--line-input);
+    border-radius: var(--radius-sm);
+    background: var(--paper);
+    font-size: 16px;
+  }
+  .field input:focus,
+  .field select:focus,
+  .field textarea:focus,
+  .kldef input:focus,
+  .kldef textarea:focus {
+    border-color: var(--focus);
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+  .field small {
+    font-size: 13px;
+  }
+  .checkbox {
+    font-size: 16px;
+  }
+  .checkbox input,
+  .klimp input {
+    width: 20px;
+    height: 20px;
+    accent-color: var(--brand);
+  }
+  .shipact select,
+  .quoterow input[type="number"],
+  .icoform input {
+    min-height: 36px;
+    border-color: var(--line-input);
+    font-size: 14px;
+  }
+  .kltype span {
+    border-color: var(--line-input);
+    background: var(--paper);
+  }
+  .kltype input:checked + span {
+    background: var(--brand-solid);
+    border-color: var(--brand-solid);
+  }
+
+  /* záložky */
+  .tab {
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  /* grafy: stĺpce modré */
+  .barrow {
+    font-size: 14px;
+  }
+  .bar {
+    background: var(--brand-soft);
+  }
+
+  /* dialógy a karta zariadenia */
+  dialog {
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-2);
+  }
+  .detailbox {
+    background: var(--surface-light);
+    border-radius: var(--radius-md);
+  }
+  .detailgrid p {
+    font-size: 16px;
+  }
+  .nextstep {
+    border-left: 0;
+    border-radius: var(--radius-sm);
+    background: var(--paper);
+    border: 1px solid var(--line);
+  }
+  .calcard,
+  .kldef,
+  .klplanbox,
+  .route {
+    border-color: var(--line);
+    border-radius: var(--radius-md);
+  }
+  .klplanbox,
+  .klplanbox:last-child,
+  .route {
+    border-left-width: 1px;
+    border-left-color: var(--line);
+  }
+  .klduty,
+  .klduty:last-child,
+  .klduty.soon,
+  .klduty.soon:last-child,
+  .klduty.late,
+  .klduty.late:last-child {
+    border-left: 0;
+    padding-left: 0;
+  }
+  .klduty.late p:first-of-type,
+  .kllate {
+    color: var(--status-bad);
+  }
+  .klsoon {
+    color: var(--status-warn);
+  }
+  .kldone {
+    color: var(--status-ok);
+  }
+  .klgroup.late {
+    color: var(--status-bad);
+    border-color: var(--status-bad);
+  }
+  .klremind {
+    background: var(--status-warn-soft);
+    color: var(--status-warn);
+    border-radius: var(--radius-md);
+  }
+  .klflvmsg {
+    background: var(--surface-light);
+    border-radius: var(--radius-sm);
+  }
+  .klhelp h3 {
+    color: var(--ink);
+  }
+  .klhelp i,
+  .klhelpsrc {
+    font-size: 14px;
+  }
+
+  /* kalendár: ukážky EnSafe zelené, výkony BOZP a OPP modré (rozhodnutie vlastníka), bez pruhu na okraji */
+  .calgrid,
+  .caldow,
+  .calday {
+    border-color: var(--line);
+  }
+  .caldow {
+    font-size: 13px;
+  }
+  .calday {
+    background: var(--paper);
+  }
+  .calday.weekend,
+  .calday.out {
+    background: var(--surface);
+  }
+  .calnum {
+    font-size: 13px;
+  }
+  .calday.today .calnum {
+    background: var(--brand-solid);
+  }
+  .calday.sel {
+    box-shadow: inset 0 0 0 2px var(--ensafe);
+  }
+  .calev {
+    border-left: 0;
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+  }
+  .calev.k-ok {
+    background: var(--ensafe-soft);
+    color: var(--ensafe-ink);
+  }
+  .calev.k-warn {
+    background: var(--status-warn-soft);
+    color: var(--status-warn);
+  }
+  .calev.k-past {
+    background: var(--surface-light);
+    color: var(--muted);
+  }
+  .calev.k-kl {
+    background: var(--brand-soft);
+    color: var(--brand);
+  }
+  .calev.k-due {
+    border: 1px dashed var(--brand);
+    color: var(--brand);
+  }
+  .callegend i.k-ok,
+  .caldate.k-ok,
+  .rnum {
+    background: var(--ensafe);
+  }
+  .callegend i.k-warn,
+  .caldate.k-warn {
+    background: var(--status-warn);
+  }
+  .callegend i.k-past,
+  .caldate.k-past {
+    background: var(--line-input);
+  }
+  .callegend i.k-kl,
+  .caldate.k-kl {
+    background: var(--brand-solid);
+  }
+  .caldate {
+    border-radius: var(--radius-sm);
+  }
+  .calrow .name,
+  .calrow .link {
+    border: 0;
+    background: none;
+    padding: 0;
+    font: inherit;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ink);
+    text-align: left;
+    cursor: pointer;
+  }
+  .calrow .name:hover,
+  .calrow .link:hover {
+    color: var(--brand);
+  }
+  .panel > .calhead {
+    padding: 16px 24px 0;
+  }
+  .panel > .callegend,
+  .panel > .calhint {
+    padding: 0 24px;
+  }
+  .panel > .calhint {
+    padding-bottom: 16px;
+  }
+
+  .rstop.mine strong {
+    color: var(--ensafe-ink);
+  }
+  .callegend,
+  .maplegend,
+  .ovlegend,
+  .calhint,
+  .calcard .muted,
+  .route .muted,
+  .rleg,
+  .calsync {
+    font-size: 13px;
+  }
+  .lmap {
+    border-color: var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface-light);
+  }
+
+  /* ---------- mobil (S23): kompaktná hlavička, spodná lišta s 4 časťami + Viac, tlačidlo Zapísať ---------- */
+  @media (max-width: 720px) {
+    body::after {
+      width: 200px;
+      bottom: 24px;
+    }
+    .shell {
+      display: block;
+    }
+    /* bočný panel sa mení na spodnú lištu; logo, odkaz na tabuľku a motto sa skryjú */
+    .sidebar {
+      position: fixed;
+      z-index: 20;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      top: auto;
+      height: auto;
+      padding: 0 0 env(safe-area-inset-bottom);
+      gap: 0;
+      border: 0;
+      border-top: 1px solid var(--line);
+      background: var(--paper);
+      display: flex;
+      flex-direction: column-reverse;
+    }
+    .brand,
+    .motto {
+      display: none;
+    }
+    .sidebar nav {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 0;
+      overflow: visible;
+    }
+    .nav,
+    .nav.active {
+      flex-direction: column;
+      gap: 2px;
+      min-height: 64px;
+      padding: 8px 2px 6px;
+      border: 0;
+      border-radius: 0;
+      background: none;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      white-space: nowrap;
+      text-align: center;
+    }
+    .nav.active,
+    .navmore.active {
+      color: var(--brand);
+    }
+    .nav:hover {
+      background: none;
+    }
+    .nav .ico {
+      width: 24px;
+      height: 24px;
+    }
+    .navlong {
+      display: none;
+    }
+    .nav.extra {
+      display: none;
+    }
+    .navmore {
+      display: flex;
+    }
+    /* ponuka Viac: ostatné časti a odkazy nad lištou */
+    .source,
+    .devices {
+      display: none;
+    }
+    body.navopen .sidebar {
+      box-shadow: 0 -12px 32px -12px rgba(9, 29, 58, 0.25);
+      border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    }
+    body.navopen .sidebar nav {
+      border-top: 1px solid var(--line);
+    }
+    /* ostatné časti v riadku nad lištou, lišta ostáva na svojom mieste */
+    body.navopen .nav.extra {
+      display: flex;
+      order: -1;
+    }
+    body.navopen .nav[data-view="overview"] {
+      grid-column-start: 1;
+    }
+    body.navopen .source,
+    body.navopen .devices:not([hidden]) {
+      display: block;
+      padding: 14px 20px 0;
+      font-size: 16px;
+    }
+    body.navopen .devices:not([hidden]) {
+      padding-bottom: 4px;
+    }
+    .main {
+      padding: 16px 16px 152px;
+    }
+    .top {
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 12px;
+      margin-bottom: 16px;
+    }
+    .top > div:first-child {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    .top h1 {
+      font-size: 24px;
+    }
+    .sub {
+      font-size: 13px;
+    }
+    .actions {
+      flex-wrap: nowrap;
+    }
+    .actions .btn {
+      min-height: 40px;
+      padding: 0 14px;
+    }
+    /* Zapísať telefonát: plávajúce hlavné tlačidlo nad lištou (pri klientoch sa skrýva ako doteraz) */
+    #newcall {
+      position: fixed;
+      z-index: 15;
+      right: 16px;
+      bottom: calc(80px + env(safe-area-inset-bottom));
+      min-height: 52px;
+      padding: 0 20px;
+      box-shadow: var(--shadow-2);
+    }
+    .toast {
+      bottom: calc(148px + env(safe-area-inset-bottom));
+      right: 16px;
+      left: 16px;
+      max-width: none;
+    }
+    .metrics,
+    .ovmetrics {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .metric strong,
+    .ovmetrics .metric strong,
+    .ovmetrics .metric.hero strong,
+    .ovmetrics .metric.accent strong {
+      font-size: 24px;
+    }
+    .metric,
+    .ovmetrics .metric,
+    .ovmetrics .metric.hero,
+    .ovmetrics .metric.accent {
+      padding: 12px;
+    }
+    .main .btn {
+      min-height: 44px;
+    }
+    .panelhead .btn,
+    .quick .btn {
+      min-height: 40px;
+    }
+    .panelhead {
+      padding: 12px 16px;
+    }
+    #results td[data-label]:not(:first-child)::before {
+      font-size: 13px;
+      letter-spacing: 0;
+      text-transform: none;
+    }
+    #results thead:has(.sorth) tr {
+      border-bottom: 1px solid var(--line);
+    }
+    #results thead:has(.sorth) th {
+      position: static;
+      background: none;
+    }
+    th {
+      position: static;
+    }
+  }
 
 /* Doplnky appky k štýlom dashboardu (src/Styles.html): obrazovka párovania a lišta aktualizácie. */
 #appkalock {
   position: fixed;
   inset: 0;
   z-index: 1000;
-  background: #fff;
+  background: var(--surface);
   display: grid;
   place-items: center;
   padding: 16px;
@@ -2512,7 +3529,7 @@
 }
 .queueitem {
   padding: 12px 0;
-  border-bottom: 1px solid #dde5ee;
+  border-bottom: 1px solid var(--line);
 }
 .queueitem .quick {
   margin-top: 8px;
@@ -2530,9 +3547,15 @@
   gap: 12px;
   align-items: center;
   justify-content: space-between;
-  background: #0b65b3;
+  background: var(--ink);
   color: #fff;
   padding: 12px 16px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   font-weight: 600;
+}
+/* mobil: lišta aktualizácie nad spodnou lištou menu (src/Styles.html) */
+@media (max-width: 720px) {
+  #appkaupdate {
+    bottom: calc(76px + env(safe-area-inset-bottom));
+  }
 }

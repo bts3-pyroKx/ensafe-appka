@@ -224,9 +224,22 @@
   }
   if ("serviceWorker" in navigator) {
     let hadController = !!navigator.serviceWorker.controller;
+    // nová verzia prevzala stránku → načítať znova, ale nie uprostred rozpísaného formulára (otvorené okno)
+    const reloadWhenIdle = () =>
+      document.querySelector("dialog[open]") ? setTimeout(reloadWhenIdle, 2000) : location.reload();
     navigator.serviceWorker.addEventListener("controllerchange", () => {
-      if (hadController) location.reload(); // nová verzia prevzala stránku
+      if (hadController) reloadWhenIdle();
       hadController = true;
+    });
+    // novú verziu hľadať aj pri návrate do appky (na Androide appka často beží dni bez nového načítania)
+    let checkedAt = Date.now();
+    document.addEventListener("visibilitychange", async () => {
+      if (document.visibilityState !== "visible" || Date.now() - checkedAt < 30 * 60000) return;
+      checkedAt = Date.now();
+      try {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg) await reg.update();
+      } catch (e) {}
     });
     window.addEventListener("load", async () => {
       try {
@@ -269,7 +282,8 @@
     },
     newId: uuid,
     // neodoslané zápisy; prežijú zatvorenie appky aj zrušenie kľúča, zmažú sa len pri odhlásení zariadenia
-    queueStore: { get: () => saved.get("queue"), set: (list) => saved.set("queue", list) },
+    // set pri chybe úložiska (plné, súkromný režim) odmietne – fronta to musí povedať, nie mlčať
+    queueStore: { get: () => saved.get("queue"), set: (list) => kv("readwrite", (s) => s.put(list, "queue")) },
     async unpair() {
       try {
         await post({ fn: "unpair", token: store.get(KEY) });

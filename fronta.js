@@ -86,7 +86,20 @@
                           : byRow.get(it.arg.row);
     return rec && rec.name === it.arg.name ? rec.version : undefined;
   }
-  const save = () => A.queueStore.set(items);
+  // Uloženie fronty do zariadenia. Keď zlyhá (plné úložisko, súkromný režim), zápisy čakajú len v pamäti a po
+  // zatvorení appky by sa stratili – povedať to (najviac raz za minútu), nie mlčať.
+  let saveWarnAt = 0;
+  const save = () =>
+    A.queueStore.set(items).then(
+      () => true,
+      () => {
+        if (items.length && Date.now() - saveWarnAt > 60000) {
+          saveWarnAt = Date.now();
+          toast("Zápis sa nepodarilo uložiť v telefóne (úložisko). Nezatváraj appku, kým sa neodošle.");
+        }
+        return false;
+      },
+    );
   const waiting = () => items.filter((i) => i.state === "wait").length;
 
   function label(it) {
