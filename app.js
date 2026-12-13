@@ -4948,6 +4948,29 @@
     $("pairlink").innerHTML = "";
     $("devicesdlg").showModal();
     loadDevices();
+    loadPin();
+  });
+  // PIN pre Flowii v appke: server ukladá len odtlačok, tu sa ukazuje len, či je nastavený
+  async function loadPin() {
+    $("pinstate").textContent = "";
+    try {
+      $("pinstate").textContent = (await api("appPinInfo")).set ? "(nastavený – uložením ho zmeníš)" : "(zatiaľ nie je)";
+    } catch (err) {}
+  }
+  $("pinform").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const f = $("pinform").elements.pin;
+    $("pinsave").disabled = true;
+    try {
+      await api("appPinSet", f.value);
+      f.value = "";
+      toast("PIN pre Flowii je uložený.");
+      loadPin();
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      $("pinsave").disabled = false;
+    }
   });
   $("deviceslist").addEventListener("click", async (ev) => {
     const b = ev.target.closest("[data-revoke]");
@@ -5055,6 +5078,16 @@
   const klOpenDefects = (id) => (data.defects || []).filter((x) => !x.fixed && (!id || x.client === id));
   const klCanWrite = () => data && !data.readOnly && !window.PREVIEW_DATA;
   const klOwnerDash = () => klCanWrite() && !window.APPKA;
+  // Flowii (načítanie klientov, prenos výkonu) vie vlastník v dashboarde aj v appke – v appke len online
+  const klFlowiiCan = () => klCanWrite();
+  // v appke ide Flowii len so signálom a až po odoslaní čakajúcich zápisov (výkon z fronty server ešte nepozná)
+  function klFlowiiOffline() {
+    if (!window.APPKA) return false;
+    if (navigator.onLine === false) return toast("Flowii ide len so signálom. Skús to, keď budeš online."), true;
+    if (window.APPKA.pending && window.APPKA.pending())
+      return toast("Najprv sa musia odoslať čakajúce zápisy. Skús to o chvíľu."), true;
+    return false;
+  }
   const klDays = (n) => n + (n === 1 ? " deň" : n >= 2 && n <= 4 ? " dni" : " dní");
   const klMin = (m) =>
     m === "" || m == null
@@ -5490,7 +5523,7 @@
       '<div class="filters"><label class="field grow">Vyhľadať klienta<input id="klsearch" type="search" placeholder="Názov, obec, IČO, kontakt, telefón" value="' +
       esc(klQuery) +
       '"></label>' +
-      (klOwnerDash()
+      (klFlowiiCan()
         ? '<div class="field"><span>&nbsp;</span><button class="btn" id="klflowii"' +
           (klLoading ? " disabled" : "") +
           ">" +
@@ -5535,7 +5568,7 @@
       return empty(
         (data.clients || []).length
           ? "Žiadny klient nezodpovedá hľadaniu."
-          : klOwnerDash()
+          : klFlowiiCan()
             ? "Zatiaľ tu nie sú žiadni klienti. Klikni „Načítať z Flowii“ – načítajú sa klienti zákaziek, kde si zodpovedná osoba."
             : "Zatiaľ tu nie sú žiadni klienti. Načítajú sa v dashboarde na počítači (Načítať z Flowii).",
       );
@@ -5798,7 +5831,7 @@
       (can ? '<button class="btn" data-kledit="' + v.row + '">Upraviť</button>' : "") +
       mark("ecosun", "V EcoSune") +
       mark("eboz", "V EBOZ") +
-      (klOwnerDash()
+      (klFlowiiCan()
         ? '<button class="btn' +
           (v.flowii ? " klon" : "") +
           '" data-klflowii="' +
@@ -7787,9 +7820,9 @@
     }
   }
 
-  /* ---------- načítanie z Flowii (len vlastník v dashboarde) ---------- */
+  /* ---------- načítanie z Flowii (vlastník v dashboarde aj v appke) ---------- */
   async function klFlowiiLoad() {
-    if (klLoading || !klOwnerDash()) return;
+    if (klLoading || !klFlowiiCan() || klFlowiiOffline()) return;
     klLoading = true;
     render();
     toast("Načítavam zákazky a klientov z Flowii – môže to trvať minútu.");
@@ -7899,7 +7932,7 @@
   let klFlv = null;
   async function klFlowiiVisit(row, btn) {
     const v = (data.visits || []).find((x) => x.row === +row);
-    if (!v || !klOwnerDash()) return;
+    if (!v || !klFlowiiCan() || klFlowiiOffline()) return;
     if (refreshing) return toast("Ešte obnovujem údaje po uložení, skús to o chvíľu.");
     btn.disabled = true;
     toast("Načítavam úlohy klienta z Flowii…");

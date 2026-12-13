@@ -72,6 +72,9 @@
 <dialog id="devicesdlg"><div class="panelhead"><h2>Appka a zariadenia</h2><button class="btn" data-close="devicesdlg">Zavrieť</button></div><div class="dialogbody">
 <p class="muted">Appka v telefóne alebo počítači funguje aj bez signálu. Každé zariadenie sa pripája zvlášť a dá sa kedykoľvek zrušiť.</p>
 <div id="deviceslist"></div>
+<form id="pinform"><div class="formgrid"><label class="field full">PIN pre Flowii v appke <small id="pinstate"></small><input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,8}" minlength="4" maxlength="8" autocomplete="new-password" required placeholder="4 až 8 číslic"></label></div>
+<p class="muted">Appka sa naň spýta pred načítaním klientov z Flowii a pred zápisom výkonu do Flowii.</p>
+<div class="formfoot"><button type="submit" class="btn" id="pinsave">Uložiť PIN</button></div></form>
 <form id="pairform"><div class="formgrid"><label class="field full">Názov zariadenia, ktoré pripájaš<input name="name" maxlength="60" required></label></div>
 <p id="pairerror" class="error" hidden role="alert"></p><div id="pairlink"></div>
 <div class="formfoot"><button type="submit" class="btn primary" id="pairstart">Vytvoriť párovací kód</button></div></form></div></dialog>

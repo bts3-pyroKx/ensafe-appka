@@ -30,6 +30,17 @@
     "klientTelefonat",
     "klientKrok",
   ];
+  // volania Flowii trvajú dlhšie (načítanie klientov až ~6 min = limit Apps Scriptu); ostatné majú 45 s
+  const SLOW = {
+    klientiFlowii: 380000,
+    klientiFlowiiSave: 120000,
+    flowiiVykonNahlad: 120000,
+    flowiiVykonZapis: 120000,
+  };
+  // Flowii z appky chce PIN (nastavuje ho vlastník v dashboarde); po správnom PIN-e platí 10 min len v pamäti appky
+  const PIN_FNS = Object.keys(SLOW);
+  const PIN_TTL = 600000;
+  let pinMem = { pin: "", until: 0 };
   const store = {
     get(k) {
       try {
@@ -91,9 +102,9 @@
   async function post(body) {
     if (!CFG.apiUrl) throw fail("config", "Appka nemá nastavenú adresu servera.");
     let res, out;
-    // server, ktorý do 45 s neodpovie, sa berie ako výpadok spojenia (uložené údaje ostanú zobrazené)
+    // server, ktorý do 45 s (Flowii dlhšie, SLOW) neodpovie, sa berie ako výpadok spojenia (uložené údaje ostanú zobrazené)
     const abort = new AbortController(),
-      timer = setTimeout(() => abort.abort(), 45000);
+      timer = setTimeout(() => abort.abort(), SLOW[body.fn] || 45000);
     try {
       res = await fetch(CFG.apiUrl, {
         signal: abort.signal,
@@ -205,6 +216,62 @@
     unlock();
   }
 
+  /* ---------- PIN pre Flowii ---------- */
+  function askPin() {
+    return new Promise((resolve, reject) => {
+      const input = el("input", {
+        type: "password",
+        inputMode: "numeric",
+        autocomplete: "off",
+        maxLength: 8,
+        pattern: "[0-9]*",
+        required: true,
+      });
+      const error = el("p", { className: "error", hidden: true });
+      const cancel = el("button", { className: "btn", type: "button", textContent: "Zrušiť" });
+      const form = el("form", { className: "dialogbody" }, [
+        el("label", { className: "field" }, ["PIN pre Flowii", input]),
+        error,
+        el("div", { className: "formfoot" }, [
+          cancel,
+          el("button", { className: "btn primary", type: "submit", textContent: "Pokračovať" }),
+        ]),
+      ]);
+      const dlg = el("dialog", { id: "pindlg" }, [
+        el("div", { className: "panelhead" }, [el("h2", { textContent: "Zápis do Flowii" })]),
+        form,
+      ]);
+      let done = false;
+      const close = (pin) => {
+        if (done) return;
+        done = true;
+        dlg.close();
+        dlg.remove();
+        if (pin) resolve(pin);
+        else reject(fail("cancel", "Zrušené – bez PIN-u sa Flowii nespustí."));
+      };
+      form.addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        if (!/^[0-9]{4,8}$/.test(input.value)) {
+          error.textContent = "PIN má 4 až 8 číslic.";
+          error.hidden = false;
+          return;
+        }
+        close(input.value);
+      });
+      cancel.addEventListener("click", () => close(""));
+      dlg.addEventListener("cancel", () => close(""));
+      document.body.append(dlg);
+      dlg.showModal();
+      input.focus();
+    });
+  }
+  async function pinFor(name) {
+    if (!PIN_FNS.includes(name)) return "";
+    if (pinMem.pin && Date.now() < pinMem.until) return pinMem.pin;
+    return askPin();
+  }
+
   /* ---------- aktualizácia appky ---------- */
   function updateBar(text) {
     if (document.getElementById("appkaupdate")) return;
@@ -271,7 +338,16 @@
       await ready;
       const body = { fn: name, args: args || [], token: store.get(KEY) };
       if (rid) body.rid = rid;
-      const result = await post(body);
+      const pin = await pinFor(name);
+      if (pin) body.pin = pin;
+      let result;
+      try {
+        result = await post(body);
+      } catch (e) {
+        if (e.code === "pin") pinMem = { pin: "", until: 0 }; // zlý alebo zmenený PIN: nabudúce sa appka spýta znova
+        throw e;
+      }
+      if (pin) pinMem = { pin, until: Date.now() + PIN_TTL };
       // posledný dashboard si zariadenie uloží (tak, ako prišiel – skomprimovaný)
       if (name === "getDashboard") saved.set("dashboard", { at: Date.now(), result });
       return result;
